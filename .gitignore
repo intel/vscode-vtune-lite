@@ -1,0 +1,27 @@
+node_modules/
+out/
+out-test/
+out-fuzz/
+coverage/
+*.vsix
+.vscode-test/
+media/vendor/
+*.swp
+
+# The session-control test workload's build output (test/workload/longrun/build.sh)
+test/workload/longrun/longrun
+
+# Jazzer.js / libFuzzer run artifacts (crash and timeout repros land in cwd)
+.fuzz-corpus/
+fuzz/corpus/
+crash-*
+timeout-*
+oom-*
+leak-*
+slow-unit-*
+.cur_input
+fuzz-run.log
+
+# Coverity SDL report, uploaded as a CI artifact, and its summary for the admins' email
+coverity-sdl-report.html
+coverity-sdl-summary.md

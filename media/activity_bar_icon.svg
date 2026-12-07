@@ -1,0 +1,11 @@
+<svg width="24" height="24" viewBox="4.643 7.259 27.357 27.357" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="t">
+  <title id="t">VTune Lite</title>
+  <!-- The official VTune logo (icon.png) traced on its 32x32 grid. The square is left out, so the side bar's own background stands in for it. -->
+  <!-- The viewBox zooms in on the letters and steps, so they fill the 24px VS Code allows. -->
+  <!-- VS Code paints this in its icon gray. Example: gray like Explorer when not selected, brighter when selected. -->
+  <path fill="currentColor" d="M4.643 9.875H7.946L11.555 18.667L15.15 9.875H18.561L13.277 22.125H9.916Z M18.561 9.875H27.375V12.703H23.063V22.125H19.734V12.703H17.342Z"/>
+  <!-- Bright corner step: same brightness as the letters in the real logo -->
+  <path fill="currentColor" d="M28 28h4v4h-4z"/>
+  <!-- Darker steps: only a little brighter than the square in the real logo, so a faint tone -->
+  <path fill="currentColor" opacity=".3" d="M20 24h4v4h-4z M16 28h4v4h-4z M28 20h4v4h-4z M24 24h8v4h-8z M24 28h4v4h-4z"/>
+</svg>

@@ -1,0 +1,50 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "type": "npm",
+      "script": "compile",
+      "problemMatcher": "$tsc",
+      "group": "build",
+      "label": "npm: compile"
+    },
+    {
+      "type": "npm",
+      "script": "watch",
+      "problemMatcher": "$tsc-watch",
+      "isBackground": true,
+      "group": "build",
+      "label": "npm: watch"
+    },
+    {
+      "type": "npm",
+      "script": "compile-tests",
+      "problemMatcher": "$tsc",
+      "group": "build",
+      "label": "npm: compile-tests"
+    },
+    {
+      "type": "npm",
+      "script": "vendor",
+      "problemMatcher": [],
+      "label": "npm: vendor"
+    },
+    {
+      // What `npm run test:integration` does before it calls vscode-test, as a preLaunchTask.
+      // Sequential, and all three are needed: vendor fills media/vendor for the webviews,
+      // compile builds the extension the host loads from out/, compile-tests builds the tests
+      // it loads from out-test/.
+      "label": "build: integration tests",
+      "dependsOrder": "sequence",
+      "dependsOn": ["npm: vendor", "npm: compile", "npm: compile-tests"],
+      "problemMatcher": []
+    },
+    {
+      "type": "npm",
+      "script": "test:unit",
+      "problemMatcher": [],
+      "group": "test",
+      "label": "npm: test:unit"
+    }
+  ]
+}

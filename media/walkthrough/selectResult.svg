@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" role="img" aria-labelledby="t d">
+  <!-- SPDX-License-Identifier: MIT. Copyright (C) 2026 Intel Corporation. -->
+  <title id="t">Select a result folder</title>
+  <desc id="d">The Open Result Folder button opens a folder picker; the chosen folder then appears as a run in the Results view.</desc>
+  <rect x="20" y="118" width="120" height="34" rx="4" fill="var(--vscode-button-background, #0e639c)"/>
+  <text x="80" y="139" text-anchor="middle" fill="var(--vscode-button-foreground, #ffffff)" font-size="12" font-family="sans-serif">Open Result Folder</text>
+  <path d="M146 135 h22 m-9 -7 l9 7 l-9 7" stroke="var(--vscode-textLink-foreground, #3794ff)" stroke-width="3" fill="none"/>
+  <rect x="176" y="40" width="150" height="220" rx="8" fill="var(--vscode-editorWidget-background, #252526)" stroke="var(--vscode-widget-border, #454545)"/>
+  <text x="188" y="64" fill="var(--vscode-descriptionForeground, #9d9d9d)" font-size="12" font-family="sans-serif">Choose a folder</text>
+  <text x="196" y="96" fill="var(--vscode-foreground, #cccccc)" font-size="13" font-family="sans-serif">▸ captures</text>
+  <rect x="182" y="108" width="138" height="24" rx="3" fill="var(--vscode-list-activeSelectionBackground, #04395e)"/>
+  <text x="196" y="125" fill="var(--vscode-list-activeSelectionForeground, #ffffff)" font-size="13" font-family="sans-serif">▸ my_app_run</text>
+  <text x="196" y="154" fill="var(--vscode-foreground, #cccccc)" font-size="13" font-family="sans-serif">▸ older_run</text>
+  <rect x="244" y="218" width="70" height="28" rx="4" fill="var(--vscode-button-background, #0e639c)"/>
+  <text x="279" y="237" text-anchor="middle" fill="var(--vscode-button-foreground, #ffffff)" font-size="13" font-family="sans-serif">Open</text>
+  <path d="M332 135 h22 m-9 -7 l9 7 l-9 7" stroke="var(--vscode-textLink-foreground, #3794ff)" stroke-width="3" fill="none"/>
+  <rect x="362" y="40" width="108" height="220" rx="8" fill="var(--vscode-editorWidget-background, #252526)" stroke="var(--vscode-widget-border, #454545)"/>
+  <text x="374" y="64" fill="var(--vscode-descriptionForeground, #9d9d9d)" font-size="12" font-family="sans-serif">RESULTS</text>
+  <text x="374" y="96" fill="var(--vscode-foreground, #cccccc)" font-size="13" font-family="sans-serif">▾ my_app_run</text>
+  <text x="388" y="122" fill="var(--vscode-foreground, #cccccc)" font-size="12" font-family="sans-serif">trace.json</text>
+  <text x="388" y="146" fill="var(--vscode-foreground, #cccccc)" font-size="12" font-family="sans-serif">metrics/</text>
+</svg>

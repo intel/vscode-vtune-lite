@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "target": "es2020",
+    "outDir": "out",
+    "lib": [
+      "es2022",
+      "dom"
+    ],
+    "sourceMap": true,
+    "rootDir": "src",
+    "strict": true,
+    "esModuleInterop": true,
+    "types": ["node"]
+  },
+  "exclude": [
+    "node_modules",
+    ".vscode-test",
+    "out",
+    "out-test",
+    "out-fuzz",
+    "test",
+    "fuzz"
+  ]
+}

@@ -1,0 +1,346 @@
+/* Copyright (C) 2026 Intel Corporation
+   SPDX-License-Identifier: MIT
+
+   Layout for the perf metrics drilldown (src/perfDrilldownPanel.ts): a header, one row
+   of controls, then per group an SVG chart (or two panes of one, for a comparison) and its
+   legend. Colours come from the theme's variables; the series colours are presentation
+   attributes set by chart.js. */
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.hidden {
+  display: none !important;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 12px 4px;
+  min-width: 0;
+}
+
+header h1 {
+  font-size: 1.1em;
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kname {
+  font-family: var(--vscode-editor-font-family);
+  font-size: 0.95em;
+}
+
+.badges {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.badge {
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 0.85em;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+}
+
+header a {
+  margin-left: auto;
+  color: var(--vscode-textLink-foreground);
+  white-space: nowrap;
+}
+
+/* Only the first link is pushed right; the next sits beside it. */
+header a + a {
+  margin-left: 0;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 4px 12px 8px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.control {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+}
+
+.control > span {
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.control.grow {
+  flex: 1 1 320px;
+}
+
+/* The two buttons stay together when the row wraps. */
+.control-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.control vscode-single-select,
+.control vscode-multi-select {
+  width: 100%;
+}
+
+/* Under the pickers when a long capture's instance list was cut to the kernel's own. */
+.candidates-note {
+  margin: 0;
+  padding: 0 12px 4px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.message {
+  padding: 16px 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.charts {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 4px 12px 12px;
+}
+
+.empty-note {
+  padding: 16px 0;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* One unit group: title, chart, legend. */
+.chart-group {
+  position: relative;
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--vscode-panel-border);
+}
+
+.chart-group:first-child {
+  border-top: none;
+  margin-top: 0;
+}
+
+.chart-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--vscode-foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chart-title:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.chart-caret {
+  width: 1em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.chart-unit {
+  font-weight: 600;
+}
+
+.chart-count {
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* A comparison: a pane per instance, side by side, stacked when the tab is too narrow for
+   two readable plots. chart.js measures the pane after the grid has placed it, so the SVG
+   fits whichever layout applies; a resize redraws. */
+.chart-panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+
+@media (max-width: 900px) {
+  .chart-panes {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Positioned so the pane's readout floats over its own chart, as the group's does overlaid. */
+.chart-pane {
+  position: relative;
+  min-width: 0;
+}
+
+/* The instance over its pane, indented to the plot's left edge (chart.js MARGIN.left). */
+.pane-title {
+  padding: 2px 0 0 64px;
+  font-size: 0.9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pane-title-link {
+  cursor: pointer;
+  color: var(--vscode-textLink-foreground);
+}
+
+.pane-title-link:hover,
+.pane-title-link:focus-visible {
+  text-decoration: underline;
+}
+
+/* The chart itself; the legend and readout swatches are SVGs too, hence the role. */
+.chart-group svg[role="img"] {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-group text {
+  fill: var(--vscode-foreground);
+  font-size: 11px;
+}
+
+.chart-group .axis-label {
+  fill: var(--vscode-descriptionForeground);
+}
+
+.chart-group .empty {
+  fill: var(--vscode-descriptionForeground);
+  font-size: 13px;
+}
+
+.chart-group .grid line {
+  stroke: var(--vscode-panel-border);
+  stroke-width: 1;
+}
+
+.chart-group .axis {
+  fill: none;
+  stroke: var(--vscode-foreground);
+  stroke-width: 1;
+}
+
+.chart-group .cursor {
+  stroke: var(--vscode-focusBorder);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+
+/* Hover readout, floated over the chart beside the cursor line. */
+.readout {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-editorHoverWidget-border);
+  border-radius: 3px;
+  background: var(--vscode-editorHoverWidget-background);
+  color: var(--vscode-editorHoverWidget-foreground);
+  font-size: 0.85em;
+  max-width: 60%;
+}
+
+.readout-x {
+  color: var(--vscode-descriptionForeground);
+  margin-bottom: 3px;
+}
+
+.readout-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.readout-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
+
+.readout-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.readout-value {
+  margin-left: auto;
+  font-family: var(--vscode-editor-font-family);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 2px 0 4px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 4px;
+  border: none;
+  background: none;
+  color: var(--vscode-foreground);
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.legend-item:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.legend-item.off {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+/* A counter hidden for one instance of a comparison only, which the overlay can ask for. */
+.legend-item.partial {
+  opacity: 0.7;
+  font-style: italic;
+}
+
+.swatch {
+  width: 24px;
+  height: 8px;
+  flex: 0 0 auto;
+}
