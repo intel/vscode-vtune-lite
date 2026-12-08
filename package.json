@@ -2,7 +2,7 @@
   "name": "vtune-lite",
   "displayName": "VTune™ Lite VScode Extension",
   "description": "Browse VTune Lite profiling results and build profiler commands from within VS Code.",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "publisher": "intel-corporation",
   "license": "MIT",
   "icon": "media/icon.png",
