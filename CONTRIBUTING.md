@@ -1,12 +1,50 @@
 # Contributing
 
+Bug reports, feature requests and pull requests are welcome. For a security issue, do not
+open a public issue: follow [SECURITY.md](SECURITY.md) instead. Everyone taking part is
+expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## How a pull request lands
+
+The public repository, github.com/intel/vscode-vtune-lite, mirrors a tree that is developed
+and tested inside Intel, and is updated with one commit per sync. A pull request is therefore
+reviewed there but not merged there: a maintainer applies it internally with you as its
+author, and closes the pull request once the sync that carries the change is on `main`. That
+commit credits you with a `Co-authored-by` line.
+
+## Before you open a pull request
+
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first for anything beyond a small fix: it
+maps every module and lists the invariants that code has already been broken by. Then make
+sure the gate passes:
+
+```sh
+npm ci
+npm run lint && npm run compile && npm run test:unit
+```
+
+If you touched `extension.ts`, the results tree, a webview panel or the `contributes` section
+of `package.json`, also run the integration suite. It downloads a VS Code build and needs a
+display (`xvfb-run -a npm run test:integration` on a headless Linux machine).
+
+- Logic that needs a unit test goes in a module that does not import `vscode`
+  (ARCHITECTURE.md section 5 explains why).
+- Every user-visible string in `package.json` is a `%key%` reference whose text lives in
+  `package.nls.json`.
+- Code style is enforced by eslint. A new source file starts with the same SPDX header as its
+  neighbours.
+- Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for any change a user
+  would notice.
+
 ### License
 
-<PROJECT NAME> is licensed under the terms in [LICENSE]<link to license file in repo>. By contributing to the project, you agree to the license and copyright terms therein and release your contribution under these terms.
+VTune Lite for VS Code is licensed under the terms in [LICENSE](LICENSE). By contributing to the
+project, you agree to the license and copyright terms therein and release your contribution
+under these terms.
 
 ### Sign your work
 
-Please use the sign-off line at the end of the patch. Your signature certifies that you wrote the patch or otherwise have the right to pass it on as an open source patch. The rules are pretty simple: if you can certify
+Please use the sign-off line at the end of the patch. Your signature certifies that you wrote the patch or otherwise have the right to pass it on as an open-source patch. The rules are pretty simple: if you can certify
 the below (from [developercertificate.org](http://developercertificate.org/)):
 
 ```
@@ -47,11 +85,11 @@ By making a contribution to this project, I certify that:
     this project or the open source license(s) involved.
 ```
 
-Then you just add a line to every git commit message saying:
+Then you just add a line to every git commit message:
 
     Signed-off-by: Joe Smith <joe.smith@email.com>
 
-Using your known identity (sorry, no anonymous contributions.)
+Use your real name (sorry, no pseudonyms or anonymous contributions.)
 
 If you set your `user.name` and `user.email` git configs, you can sign your
 commit automatically with `git commit -s`.

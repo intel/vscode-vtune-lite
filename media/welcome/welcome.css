@@ -1,0 +1,201 @@
+/* Copyright (C) 2026 Intel Corporation
+   SPDX-License-Identifier: MIT
+
+   The welcome view of the VTune Lite container. It follows the left column of VS Code's
+   own Get Started page: light section headings over rows that are an icon and a link,
+   with the secondary text dimmed beside it. Scaled down, because this one lives in the
+   side bar rather than in an editor tab. */
+
+/* A column the full height of the view, so the status footer can sit at the bottom of it
+   however long the recent list is. `min-height` rather than `height`: with more content than
+   the view is tall, the footer flows back under the list instead of overlapping it. */
+body {
+  box-sizing: border-box;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 4px 16px 16px;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  /* VS Code gives a webview the editor background; this one sits in the side bar. */
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+
+a {
+  color: var(--vscode-textLink-foreground);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}
+
+/* Light and roomy, like "Start" and "Recent" on the Get Started page. */
+h2 {
+  margin: 18px 0 6px;
+  font-size: 1.3em;
+  font-weight: 400;
+  color: var(--vscode-foreground);
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+
+.codicon {
+  flex: none;
+  font-size: 16px;
+}
+
+/* The link owns its icon, so both light up together on hover. */
+.rows a,
+.entry .open {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rows a > .codicon {
+  color: inherit;
+}
+
+/* An action that cannot be taken yet: shown, greyed, inert, and saying why beside itself
+   rather than disappearing and leaving the reader to wonder whether it was ever there. */
+.rows li.blocked {
+  color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground));
+  white-space: nowrap;
+}
+
+/* The label stays whole; the reason beside it is what gives way in a narrow side bar. */
+.rows li.blocked .detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Secondary text beside a row's link: the age, or why an entry cannot be opened. */
+.detail {
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* ---- Recent ---- */
+/* The name truncates, not the row: `text-overflow` has no effect on the flex container
+   the icon needs, so it goes on the name inside it. */
+.entry .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A folder that is gone: nothing to open, so it only reads and can be removed. */
+.entry.missing .open {
+  color: var(--vscode-descriptionForeground);
+}
+
+.entry.missing .codicon {
+  color: var(--vscode-editorWarning-foreground, var(--vscode-charts-yellow));
+}
+
+/* Faint until the row is hovered, so the column stays quiet. Not hidden outright: a
+   `visibility: hidden` button cannot be reached with the keyboard. */
+.forget {
+  flex: none;
+  margin-left: auto;
+  opacity: 0.35;
+  color: var(--vscode-descriptionForeground);
+}
+
+.entry:hover .forget,
+.forget:focus-visible {
+  opacity: 1;
+}
+
+.forget:hover {
+  color: var(--vscode-foreground);
+  text-decoration: none;
+}
+
+/* ---- Runtime status ---- */
+/* The footer: `auto` takes whatever height is left over, and resolves to nothing when there
+   is none, which is what keeps this from moving with the list above it. */
+.status {
+  margin-top: auto;
+}
+
+/* The collapsed form carries no heading of its own, so it keeps the section's spacing. */
+.summary {
+  margin-top: 18px;
+}
+
+.summary a {
+  color: var(--vscode-descriptionForeground);
+}
+
+/* The level colours: a row's icon and the word beside it. Nothing here is an error, since the
+   extension works without any one prerequisite, so there are only these two. */
+.check.ok .codicon,
+.check.ok .verdict {
+  color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+}
+
+.check.warn .codicon,
+.check.warn .verdict {
+  color: var(--vscode-editorWarning-foreground, var(--vscode-charts-yellow));
+}
+
+.check .what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An unsatisfied row is itself the link to the setting that fixes it, so it spans the row and
+   reads as text until hovered: only the verdict beside the label is coloured, and the label is
+   not a blue word in a list of black ones. */
+.check a {
+  flex: 1;
+  color: var(--vscode-foreground);
+}
+
+.check a:hover {
+  color: var(--vscode-foreground);
+  text-decoration: underline;
+}
+
+/* The verdict keeps its width in a narrow side bar; the label beside it is what gives way, so a
+   row never breaks onto a second line. */
+.check .verdict {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The corner of the view is where a version belongs, out of the way of what the footer
+   reports. On its own line under a list of prerequisites that need attention... */
+.version {
+  margin-top: 8px;
+  font-size: 0.9em;
+  font-weight: 600;
+  text-align: right;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* ...and on the same line as "Ready", which is short enough to leave it the room. */
+.summary .version {
+  margin-top: 0;
+  margin-left: auto;
+}

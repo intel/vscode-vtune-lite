@@ -1,0 +1,440 @@
+/* Copyright (C) 2026 Intel Corporation
+   SPDX-License-Identifier: MIT
+
+   Styles for the EU-stall report webview (src/stallReportPanel.ts). Per-stall-type
+   colours and per-row bar geometry are NOT here: they depend on the editor theme and
+   on the data, so they are generated into a nonce'd <style> block at render time. */
+:root {
+  color-scheme: light dark; --surface: var(--vscode-editor-background);
+  /* An upper bound on the dock's height (it is `max-height` there), shared with
+     `main.dock-reserved`'s padding below so the space reserved for it is never too
+     small. A short breakdown reserves more than it uses, which costs nothing. */
+  --dock-height: 35vh;
+}
+body {
+  margin: 0; padding: 0;
+  font-family: var(--vscode-font-family);
+  color: var(--vscode-foreground);
+  background: var(--surface);
+  font-size: 12px;
+}
+header {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  padding: 10px 16px;
+  background: var(--vscode-sideBar-background, var(--surface));
+  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+/* "EU Stall" is boilerplate — every one of these panels says it — so it recedes to a
+   small caps label and the kernel name takes the emphasis, being the one thing that
+   differs between tabs. */
+h1 {
+  display: flex; align-items: baseline; gap: 10px;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 11px; font-weight: 600; margin: 0;
+  text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--vscode-descriptionForeground);
+}
+/* Separated by a rule rather than whitespace alone: a mangled name has no obvious
+   start, so a gap alone still read as one run of text. */
+h1 .kname {
+  position: relative;
+  min-width: 0;
+  padding-left: 10px;
+  border-left: 1px solid var(--vscode-panel-border, var(--vscode-editorWidget-border, transparent));
+  font-size: 13px; font-weight: 600;
+  text-transform: none; letter-spacing: 0;
+  color: var(--vscode-foreground);
+}
+/* One line, clipped with an ellipsis (="...") if the name is too long. */
+h1 .kname-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Hovering a clipped name opens it in place: the whole name is laid exactly over the clipped line. */
+h1 .kname.clipped:hover .kname-text { visibility: hidden; }
+h1 .kname-full {
+  display: none;
+  position: absolute; top: 0; left: 10px; right: 0; z-index: 3;
+  max-height: 40vh; overflow: auto;
+  padding-bottom: 6px;
+  white-space: pre-wrap; word-break: break-all;
+  background: var(--vscode-sideBar-background, var(--surface));
+  box-shadow: 0 8px 10px -6px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.35));
+}
+h1 .kname.clipped:hover .kname-full { display: block; }
+h2 { font-size: 12px; font-weight: 600; margin: 18px 16px 6px; }
+main { padding: 0 0 24px; }
+/* Room for the dock to sit over, so it never covers the table's last rows. Padding
+   after all the rows, so no row's own position changes when the dock opens. */
+main.dock-reserved { padding-bottom: calc(24px + var(--dock-height)); }
+.note, .muted { color: var(--vscode-descriptionForeground); }
+/* Source-folder control at the header's right edge. The path is clipped from the left (rtl +
+   ellipsis; the tail is what tells folders apart), with the text in a <bdi> so the rtl
+   container does not move the leading "/" to the end. The button is a command-URI anchor in
+   VS Code's secondary-button colours. */
+.srcroot {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 8px;
+  font-size: 11px; color: var(--vscode-descriptionForeground);
+}
+.srcroot-path {
+  font-size: 11px; max-width: 34ch; color: var(--vscode-foreground);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left;
+}
+.srcroot-path bdi { direction: ltr; unicode-bidi: isolate; }
+.srcroot-path.muted { direction: ltr; color: var(--vscode-descriptionForeground); }
+/* The header's "Assembly" link (one per device) shares the source-folder button's look. */
+.srcroot .btn, header .asm-link {
+  padding: 2px 9px; border-radius: 2px; line-height: 18px; text-decoration: none; cursor: pointer;
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  background: var(--vscode-button-secondaryBackground, var(--vscode-editorWidget-background));
+  border: 1px solid var(--vscode-button-border, transparent);
+}
+.srcroot .btn:hover, header .asm-link:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-toolbar-hoverBackground)); }
+.srcroot .btn:focus-visible, header .asm-link:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.note { font-size: 11px; margin: 8px 16px; }
+.message { margin: 16px; max-width: 70ch; line-height: 1.5; white-space: pre-wrap; }
+code { font-family: var(--vscode-editor-font-family, monospace); }
+
+/* Where this kernel meets the shared functions it calls (or, in the pseudo-kernel's report,
+   which kernels call them): their samples are counted under the pseudo-kernel only. */
+.shared-note {
+  margin: 8px 16px 2px; padding: 6px 14px; max-width: 100ch; line-height: 1.5;
+  background: var(--vscode-textBlockQuote-background, var(--vscode-editorWidget-background));
+  border-left: 2px solid var(--vscode-textLink-foreground, var(--vscode-panel-border, transparent));
+}
+.shared-note p { margin: 4px 0; }
+.shared-note ul { margin: 4px 0; padding-left: 20px; }
+.shared-note a { color: var(--vscode-textLink-foreground); }
+
+/* This kernel's device_timing.txt row: how long it actually ran. Label above value so
+   six fields fit one line at any panel width, and the values line up as a row of
+   numbers to scan. Same tinted band as the legend — both are summary, not per-row. */
+.ktiming {
+  display: flex; flex-wrap: wrap; gap: 4px 22px;
+  margin: 8px 16px 2px; padding: 8px 14px;
+  background: var(--vscode-textBlockQuote-background, var(--vscode-editorWidget-background));
+  border-left: 2px solid var(--vscode-panel-border, transparent);
+  border-radius: 0 4px 4px 0;
+}
+.kt { display: inline-flex; flex-direction: column; gap: 1px; }
+.kt-label {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--vscode-descriptionForeground);
+}
+.kt-value { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* Legend — the identity channel; always present. It also carries this kernel's
+   total per stall type, so it gets the tinted band: these are the summary
+   numbers for the whole listing, not one row's. */
+.legend {
+  display: flex; flex-direction: column; gap: 4px;
+  margin: 10px 16px 4px; padding: 8px 14px;
+  background: var(--vscode-textBlockQuote-background, var(--vscode-editorWidget-background));
+  border-left: 2px solid var(--vscode-panel-border, transparent);
+  border-radius: 0 4px 4px 0;
+}
+/* One line per denominator (see renderTotals). */
+.totals-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.totals-label {
+  min-width: 11em; color: var(--vscode-descriptionForeground); font-size: 11px;
+}
+.key { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
+.key b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+/* "Stalled" is the sum of all nine types, so it takes a neutral tone. */
+.swatch.stalled { background: var(--vscode-descriptionForeground); }
+
+/* Auto layout: the fixed columns are narrow and nowrap, so the instruction
+   column takes the remainder. */
+table { border-collapse: collapse; width: 100%; }
+thead th {
+  position: sticky; top: 41px; z-index: 1;
+  text-align: left; font-weight: 600; font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  background: var(--surface);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-editorWidget-border, transparent));
+  white-space: nowrap;
+}
+tbody td {
+  padding: 3px 10px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--vscode-editorWidget-border, transparent);
+}
+/* On the row, not its cells: a cell background would paint over the producer highlight,
+   which rides the row, so mousing across a lit row would blank it out. */
+tbody tr:hover { background: var(--vscode-list-hoverBackground); }
+.offset, .instr {
+  font-family: var(--vscode-editor-font-family, monospace);
+  white-space: nowrap;
+}
+/* Shrink-to-fit every column EXCEPT the instruction, which takes the rest.
+   The bar column is excluded: it needs its real width for the % bars. */
+td.offset, td.num, td.typecol { width: 1%; }
+.offset { color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; }
+/* The instruction takes the remaining width and wraps rather than truncating. */
+td.instr { width: 100%; white-space: normal; word-break: break-word; padding-right: 20px; }
+/* The offset carries the source location: tooltip always, link when the
+   location is resolvable. */
+.offset a { color: var(--vscode-textLink-foreground); text-decoration: none; }
+.offset a:hover { text-decoration: underline; }
+/* A share reads as secondary to the count it qualifies. */
+.pct { color: var(--vscode-descriptionForeground); font-weight: 400; }
+
+/* Register operands in the instruction column. Hovering one lights every sampled
+   occurrence of it in the same kernel: stallReport.js reads the register-specific class
+   `renderInstruction` already gave the span (e.g. `d0-r5`) and toggles `.reg-lit` on
+   every element sharing it.
+
+   Deliberately almost invisible at rest: every instruction is mostly registers, so any
+   per-token decoration here would turn the column into noise. No `cursor` of its own,
+   so the whole line keeps the pointer `summary.ins` sets. Radius/padding are set here
+   rather than with the highlight, so lighting a register cannot reflow the line. */
+.reg {
+  border-radius: 2px;
+  padding: 0 1px;
+  /* Reserving the outline now, transparent, keeps the highlight below from nudging
+     neighbouring tokens when it lands. */
+  outline: 1px solid transparent;
+}
+/* `findMatchHighlightBackground` is the editor's own "other occurrences of what you are
+   looking at" colour, which is exactly this mark's meaning. Both it and
+   `findMatchBorder` are theme-dependent and may be absent (the high-contrast themes
+   define no find-match background, and the light/dark ones no find-match border, since a
+   webview only receives the variables its theme actually resolves), so each carries a
+   `transparent` fallback: a tinted background in light/dark, a contrast outline in high
+   contrast. Plain CSS variables, so a theme switch repaints this with no re-render. */
+.reg.reg-lit {
+  background: var(--vscode-editor-findMatchHighlightBackground, transparent);
+  outline: 1px solid var(--vscode-editor-findMatchBorder, transparent);
+}
+/* A legend line that explains or controls the listing rather than counting it, so it drops
+   out of the tinted band's rhythm: the register and producer hints, and the listing toggle. */
+.legend-hint { color: var(--vscode-descriptionForeground); }
+
+/* Counts are always present as text, so a bar is never the only way to read one. */
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The row's headline number, emphasized by weight. */
+td.num { font-weight: 600; color: var(--vscode-foreground); }
+/* The mix bar needs a real, fixed width to divide up. */
+td.bar-cell, th.bar-cell { width: 170px; min-width: 170px; padding-right: 16px; }
+/* 1px dividers keep narrow segments legible without eating the bar. */
+.track {
+  display: flex; gap: 1px;
+  width: 100%; height: 8px; margin-top: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+/* align-self is load-bearing: an empty <i> flex item with no height collapses. */
+.track > i { min-width: 1px; align-self: stretch; }
+
+/* An instruction the sampler never caught. Recessive as a whole row, so the rows carrying
+   numbers stay the ones the eye lands on; the offset keeps its link colour, since the
+   source line it points at is as real as any other's. */
+tr.row.unsampled > td { color: var(--vscode-descriptionForeground); }
+/* The legend's toggle, mirrored onto the table by stallReport.js. Covers a block label
+   whose whole block goes with them (see renderLabel). */
+table.hide-unsampled tr.unsampled { display: none; }
+
+/* A basic-block label, set apart from the rows it introduces as in an assembly listing. */
+tr.blocklabel > td {
+  padding-top: 8px;
+  font-family: var(--vscode-editor-font-family, monospace);
+  color: var(--vscode-descriptionForeground);
+  border-bottom: none;
+}
+/* Box and text are one target. */
+.toggle {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; cursor: pointer;
+}
+.toggle input { margin: 0; cursor: pointer; }
+
+/* Per-type columns are collapsed until the header's expander is opened. stallReport.js
+   mirrors the toggle's open state onto this class. */
+.typecol { display: none; }
+table.show-types .typecol { display: table-cell; }
+th.typecol { font-weight: 600; }
+th.typecol .swatch { margin-right: 4px; }
+td.typecol { color: var(--vscode-foreground); }
+/* The per-type toggle rides the Stalls heading it qualifies, rather than owning a
+   column: the instruction is the only control the body rows need now. */
+th.stalls-head details { display: inline-block; vertical-align: middle; margin-left: 4px; contain: content; }
+
+/* Never shown in place: stallReport.js copies this row's breakdown into the dock (below). Keep it hidden. Expanding it here instead moves every row underneath, and that costs seconds on a large kernel (see stallReport.js for the measurement). The row also carries the `hidden` attribute for graceful degradation. */
+tr.breakdown { display: none; }
+summary::-webkit-details-marker { display: none; }
+/* Only the per-type toggle keeps a glyph; instruction summaries show their assembly. */
+.all-types summary {
+  list-style: none; cursor: pointer;
+  width: 1.1em; height: 1.1em; line-height: 1.1em; text-align: center;
+  color: var(--vscode-descriptionForeground);
+  border-radius: 3px;
+}
+.all-types summary::before { content: "+"; }
+.all-types[open] summary::before { content: "\2212"; }
+.all-types summary:hover {
+  background: var(--vscode-toolbar-hoverBackground); color: var(--vscode-foreground);
+}
+
+/* The clickable instruction line. Block so the whole cell width is the target, and
+   the marker is removed rather than replaced: the assembly is the label. */
+summary.ins {
+  list-style: none; cursor: pointer;
+  display: block; border-radius: 2px; padding: 0 2px; margin: 0 -2px;
+}
+summary.ins::marker, summary.ins::-webkit-details-marker { content: ""; display: none; }
+summary.ins:hover { background: var(--vscode-list-hoverBackground); }
+summary.ins:focus { outline: none; }
+
+/* The open instruction. An outline rather than a background tint, so it stays distinct
+   from a lit producer's fill and from tr:hover, both of which can apply to this row at
+   the same time. `outline-offset: -1px` keeps it inside the row's own box; the accent on
+   the offset cell is a second channel for a high-contrast theme, where an outline colour
+   may be absent. */
+tr.row.selected {
+  outline: 1px solid var(--vscode-focusBorder, var(--vscode-foreground, transparent));
+  outline-offset: -1px;
+}
+tr.row.selected > td {
+  background: var(--vscode-list-inactiveSelectionBackground, transparent);
+}
+tr.row.selected > td.offset {
+  box-shadow: inset 3px 0 0 var(--vscode-focusBorder, transparent);
+}
+
+/* A producer of the selected instruction, lit by stallReport.js. `wordHighlightStrong`
+   is the editor's own colour for where a symbol is written, which is exactly what a
+   producer is: the instruction that wrote the value the selected one reads. Kept apart
+   from the register highlight's find-match colour below, since both can be lit at once
+   and "wrote a value I read" has to be tellable from "mentions the same register". */
+tr.row.lit {
+  background: var(--vscode-editor-wordHighlightStrongBackground, transparent);
+  outline: 1px solid var(--vscode-editor-wordHighlightStrongBorder, transparent);
+}
+/* A row's breakdown, as it appears once copied into a dock block (see #dock below). */
+.detail {
+  max-width: 620px;
+  margin: 2px 0 6px; padding: 8px 12px;
+  background: var(--vscode-editorWidget-background, var(--surface));
+  border-left: 2px solid var(--vscode-panel-border, transparent);
+  border-radius: 0 4px 4px 0;
+}
+/* label | count | bar on one line, so the eye reads down a single column of
+   numbers instead of hunting for a right-aligned value per entry. */
+.entry {
+  display: grid;
+  grid-template-columns: 9px 7em 5em minmax(0, 1fr);
+  align-items: center; gap: 8px; padding: 1px 0;
+}
+.entry-count { font-variant-numeric: tabular-nums; text-align: right; }
+.entry-bar { min-width: 0; }
+.entry-bar .track { margin: 0; }
+/* Block, not grid: a grid makes each text run and <b> its own item and stacks them. */
+.entry.meta {
+  display: block; color: var(--vscode-descriptionForeground);
+  font-size: 11px; padding-top: 3px;
+}
+.entry.meta b { color: var(--vscode-foreground); }
+
+/* Producers, the instructions a row depends on, listed last in its breakdown. */
+.entry.meta.deps { padding-top: 6px; }
+/* Closes the open instruction, from the dock block's header (stallReport.js puts it
+   there). Same ghost-button treatment as elsewhere in the panel: quiet until hovered. */
+.dep-close {
+  all: unset;
+  cursor: pointer;
+  width: 1.4em; height: 1.4em; line-height: 1.4em; text-align: center; flex: none;
+  border-radius: 3px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 10px;
+}
+.dep-close:hover, .dep-close:focus-visible {
+  background: var(--vscode-toolbar-hoverBackground); color: var(--vscode-foreground);
+}
+/* direction | offset | source | text. The first three are shrink-wrapped so the
+   assembly gets whatever is left, matching the table's own column strategy. */
+.entry.dep {
+  grid-template-columns: 1.2em auto auto minmax(0, 1fr);
+  gap: 8px; font-size: 11px;
+  border-radius: 2px;
+}
+.dep-dir { color: var(--vscode-descriptionForeground); text-align: center; cursor: default; }
+.dep-offset {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--vscode-descriptionForeground);
+  cursor: default;
+}
+.dep-offset a { color: var(--vscode-textLink-foreground); text-decoration: none; }
+.dep-offset a:hover { text-decoration: underline; }
+.dep-src { color: var(--vscode-descriptionForeground); white-space: nowrap; cursor: default; }
+/* The assembly truncates rather than wrapping: these are reference lines under the
+   instruction being read, so keeping one producer to one line matters more than
+   showing every operand. The full text rides the row it names. */
+.dep-text {
+  font-family: var(--vscode-editor-font-family, monospace);
+  color: var(--vscode-foreground);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* A producer the sampler never caught: nothing here will light, so say so quietly
+   rather than inviting a hover that does nothing. */
+.entry.dep.dep-unsampled .dep-offset,
+.entry.dep.dep-unsampled .dep-text { opacity: 0.7; }
+
+/* The dock: the open instruction's breakdown, at most one at a time. `position: fixed`
+   keeps it out of document flow, so opening or closing it moves no row. */
+#dock {
+  display: none;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  max-height: var(--dock-height);
+  overflow-y: auto;
+  background: var(--vscode-editorWidget-background, var(--surface));
+  /* An accent edge, not a hairline: the dock's background is close to the table's, so
+     a panel-border rule left the boundary between listing and dock hard to spot. */
+  border-top: 2px solid var(--vscode-focusBorder, var(--vscode-foreground, transparent));
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.45);
+}
+#dock.open { display: block; }
+.dock-block { padding: 8px 16px; }
+/* Says which instruction the block belongs to, since it no longer sits under its row. */
+.dock-block-header {
+  display: flex; align-items: baseline; gap: 10px;
+  font-family: var(--vscode-editor-font-family, monospace);
+  padding-bottom: 4px;
+}
+/* Holds a copy of the row's offset markup, so its link needs the same rules `.offset a`
+   gives it there: this span is not `.offset`, so that rule does not reach it. */
+.dock-block-offset { color: var(--vscode-descriptionForeground); flex: none; }
+.dock-block-offset a { color: var(--vscode-textLink-foreground); text-decoration: none; }
+.dock-block-offset a:hover { text-decoration: underline; }
+.dock-block-ins { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.dock-block .detail { margin: 0; max-width: none; border-left: none; padding: 0; }
+
+/* The top stalled instructions chart (renderHotspots). A grid so every offset,
+   bar and count lines up across rows; the bar column takes what is left. The fill's width
+   is a generated class, and inside it sits the row's own mix bar, so the colours are the
+   legend's. */
+.hotspots { margin: 6px 16px 10px; }
+.hotspots > summary {
+  cursor: pointer; font-size: 11px; font-weight: 600;
+  color: var(--vscode-descriptionForeground);
+}
+.hot-chart {
+  display: grid; grid-template-columns: max-content 1fr max-content;
+  gap: 3px 10px; align-items: center; margin-top: 6px; max-width: 900px;
+}
+/* `display: contents` keeps the grid three columns while the row still carries a tooltip. */
+.hot-row { display: contents; }
+.hot-offset {
+  font-family: var(--vscode-editor-font-family, monospace); font-size: 11px;
+  font-variant-numeric: tabular-nums; text-align: right;
+  color: var(--vscode-descriptionForeground);
+  background: none; border: none; padding: 0;
+}
+button.hot-offset { color: var(--vscode-textLink-foreground); cursor: pointer; }
+button.hot-offset:hover { text-decoration: underline; }
+button.hot-offset:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+.hot-bar { display: block; }
+.hot-fill { display: block; }
+.hot-fill > .track { height: 12px; margin-top: 0; }
+.hot-count { font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }

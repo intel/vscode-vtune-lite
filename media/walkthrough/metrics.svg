@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" role="img" aria-labelledby="t d">
+  <!-- SPDX-License-Identifier: MIT. Copyright (C) 2026 Intel Corporation. -->
+  <title id="t">Explore kernel metrics</title>
+  <desc id="d">In Results, a -k run's metrics_N.csv opens a chart of a kernel's hardware counters, and a stall run's EU Stall group lists its kernels, each opening a report of the source lines where its instructions stalled.</desc>
+  <rect x="20" y="20" width="170" height="260" rx="8" fill="var(--vscode-editorWidget-background, #252526)" stroke="var(--vscode-widget-border, #454545)"/>
+  <text x="34" y="46" fill="var(--vscode-descriptionForeground, #9d9d9d)" font-size="13" font-family="sans-serif">RESULTS</text>
+  <!-- A perf run's metrics_N.csv leads to the chart; a stall run's EU Stall group, to its kernels' report. -->
+  <text x="34" y="74" fill="var(--vscode-foreground, #cccccc)" font-size="14" font-family="sans-serif">▾ my_app run (-k)</text>
+  <rect x="26" y="86" width="158" height="26" rx="3" fill="var(--vscode-list-activeSelectionBackground, #04395e)"/>
+  <text x="50" y="104" fill="var(--vscode-list-activeSelectionForeground, #ffffff)" font-size="14" font-family="sans-serif">metrics_0.csv</text>
+  <path d="M164 106 l5 -7 l5 4 l6 -9" stroke="var(--vscode-list-activeSelectionForeground, #ffffff)" stroke-width="2" fill="none"/>
+  <circle cx="172" cy="99" r="13" fill="none" stroke="var(--vscode-charts-yellow, #cca700)" stroke-width="3"/>
+  <path d="M196 99 h34 m-10 -8 l10 8 l-10 8" stroke="var(--vscode-textLink-foreground, #3794ff)" stroke-width="3" fill="none"/>
+  <text x="34" y="150" fill="var(--vscode-foreground, #cccccc)" font-size="14" font-family="sans-serif">▾ stall run</text>
+  <text x="50" y="178" fill="var(--vscode-foreground, #cccccc)" font-size="14" font-family="sans-serif">▾ EU Stall</text>
+  <rect x="26" y="190" width="158" height="26" rx="3" fill="var(--vscode-list-activeSelectionBackground, #04395e)"/>
+  <text x="66" y="208" fill="var(--vscode-list-activeSelectionForeground, #ffffff)" font-size="14" font-family="sans-serif">GEMM</text>
+  <path d="M196 203 h34 m-10 -8 l10 8 l-10 8" stroke="var(--vscode-textLink-foreground, #3794ff)" stroke-width="3" fill="none"/>
+  <rect x="240" y="20" width="225" height="125" rx="8" fill="var(--vscode-editorWidget-background, #252526)" stroke="var(--vscode-widget-border, #454545)"/>
+  <text x="252" y="40" fill="var(--vscode-descriptionForeground, #9d9d9d)" font-size="12" font-family="sans-serif">Chart Metrics</text>
+  <path d="M256 50 v80 h196" stroke="var(--vscode-descriptionForeground, #9d9d9d)" stroke-width="1.5" fill="none"/>
+  <polyline points="256,118 284,86 312,94 340,64 368,74 396,56 424,80 450,72" fill="none" stroke-width="2.5" stroke="var(--vscode-charts-blue, #3794ff)"/>
+  <polyline points="256,128 284,112 312,116 340,100 368,106 396,96 424,110 450,106" fill="none" stroke-width="2.5" stroke="var(--vscode-charts-green, #89d185)"/>
+  <rect x="240" y="155" width="225" height="125" rx="8" fill="var(--vscode-editorWidget-background, #252526)" stroke="var(--vscode-widget-border, #454545)"/>
+  <text x="252" y="175" fill="var(--vscode-descriptionForeground, #9d9d9d)" font-size="12" font-family="sans-serif">Show EU Stalls</text>
+  <text x="252" y="202" fill="var(--vscode-foreground, #cccccc)" font-size="12" font-family="monospace">gemm.cl:17</text>
+  <rect x="340" y="192" width="110" height="12" rx="2" fill="var(--vscode-charts-red, #f14c4c)"/>
+  <text x="252" y="230" fill="var(--vscode-foreground, #cccccc)" font-size="12" font-family="monospace">gemm.cl:12</text>
+  <rect x="340" y="220" width="64" height="12" rx="2" fill="var(--vscode-charts-orange, #d18616)"/>
+  <text x="252" y="258" fill="var(--vscode-foreground, #cccccc)" font-size="12" font-family="monospace">gemm.cl:21</text>
+  <rect x="340" y="248" width="30" height="12" rx="2" fill="var(--vscode-charts-yellow, #cca700)"/>
+</svg>

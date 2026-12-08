@@ -1,0 +1,8 @@
+{
+  // ms-vscode.extension-test-runner is what makes the "VTune Lite Integration Tests" launch
+  // configuration work: it reads .vscode-test.mjs, contributes the `testConfiguration` launch
+  // property, and lists test/integration/ in the Test Explorer so a single test can be run or
+  // debugged on its own. Without it that configuration silently opens a plain development host
+  // and runs nothing.
+  "recommendations": ["ms-vscode.extension-test-runner"]
+}

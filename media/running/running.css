@@ -1,0 +1,120 @@
+/* Copyright (C) 2026 Intel Corporation
+   SPDX-License-Identifier: MIT
+
+   The Running view: one row per live capture: its state, its name, its clock, and its
+   actions right-aligned on the same line, which is where a tree's inline actions sit and
+   what these are styled as. The one difference is the point of the whole view: they are
+   there without hovering anything, which a tree cannot do. */
+
+body {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 12px 10px;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  /* VS Code gives a webview the editor background; this one sits in the side bar. */
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+
+/* One line per run now that the actions sit on it, so the block is tight: the 22px action
+   buttons set the row height, as they do in a tree. */
+.run {
+  padding: 1px 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The state icon carries the colour, as the tree's run rows do: green while collecting,
+   yellow while paused, plain once the session is over. */
+.run.running .head > .codicon {
+  color: var(--vscode-charts-green, var(--vscode-foreground));
+}
+
+.run.paused .head > .codicon {
+  color: var(--vscode-charts-yellow, var(--vscode-foreground));
+}
+
+.run.stopped .head > .codicon {
+  color: var(--vscode-descriptionForeground);
+}
+
+/* The run's name: a link to its terminal, so it looks like one rather than like a button. */
+.name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--vscode-textLink-foreground);
+  cursor: pointer;
+}
+
+.name:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}
+
+.state {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--vscode-descriptionForeground);
+  font-variant-numeric: tabular-nums; /* the clock must not jitter as digits change */
+  white-space: nowrap;
+}
+
+/* Pushed to the right edge of the row, as a tree's inline actions are. */
+.actions {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+  padding-left: 6px;
+}
+
+/* A tree action: the glyph alone, its name on the tooltip, and a hover background that is
+   VS Code's toolbar one rather than a button's. No opacity or visibility rule anywhere here,
+   which is the whole difference from the actions this replaced. */
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--vscode-icon-foreground, var(--vscode-foreground));
+  cursor: pointer;
+}
+
+.action:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.action:active {
+  background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground));
+}
+
+/* Kill ends the user's application, unlike the three controls it replaces, which only ever
+   started and stopped collection. It reads as ordinary until hover, where it turns the theme's
+   error colour: enough to catch a misaimed click, without a permanently alarming row. */
+.action.kill:hover {
+  color: var(--vscode-errorForeground, var(--vscode-icon-foreground));
+}
+
+.action:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}

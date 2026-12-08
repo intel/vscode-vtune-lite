@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" role="img" aria-labelledby="t d">
+  <!-- SPDX-License-Identifier: MIT. Copyright (C) 2026 Intel Corporation. -->
+  <title id="t">Set up VTune Lite</title>
+  <desc id="d">The Vtune Lite: Path setting, holding the path to the VTune Lite profiler executable.</desc>
+  <rect x="20" y="70" width="440" height="160" rx="8" fill="var(--vscode-editorWidget-background, #252526)" stroke="var(--vscode-widget-border, #454545)"/>
+  <text x="40" y="100" fill="var(--vscode-descriptionForeground, #9d9d9d)" font-size="13" font-family="sans-serif">Settings › Remote</text>
+  <text x="40" y="132" fill="var(--vscode-foreground, #cccccc)" font-size="15" font-family="sans-serif">Vtune Lite: Path</text>
+  <text x="40" y="154" fill="var(--vscode-descriptionForeground, #9d9d9d)" font-size="13" font-family="sans-serif">Path to the VTune Lite profiler executable.</text>
+  <rect x="40" y="168" width="400" height="30" rx="3" fill="var(--vscode-input-background, #3c3c3c)" stroke="var(--vscode-focusBorder, #007fd4)"/>
+  <text x="50" y="188" fill="var(--vscode-foreground, #cccccc)" font-size="13" font-family="monospace">/path/to/profiler</text>
+</svg>

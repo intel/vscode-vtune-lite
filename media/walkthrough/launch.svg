@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" role="img" aria-labelledby="t d">
+  <!-- SPDX-License-Identifier: MIT. Copyright (C) 2026 Intel Corporation. -->
+  <title id="t">Launch a run</title>
+  <desc id="d">The launcher form: an application command, a few ticked flags, a fourth flag fading out under a scrollbar to show the list goes on, and a Run button, then the run appears in the Running view and its results can be viewed.</desc>
+  <rect x="20" y="20" width="300" height="260" rx="8" fill="var(--vscode-editorWidget-background, #252526)" stroke="var(--vscode-widget-border, #454545)"/>
+  <text x="40" y="50" fill="var(--vscode-foreground, #cccccc)" font-size="15" font-family="sans-serif">VTune Lite Launcher</text>
+  <rect x="40" y="64" width="260" height="28" rx="3" fill="var(--vscode-input-background, #3c3c3c)" stroke="var(--vscode-widget-border, #454545)"/>
+  <text x="50" y="83" fill="var(--vscode-foreground, #cccccc)" font-size="13" font-family="monospace">./my_app arg1 arg2</text>
+  <rect x="40" y="110" width="16" height="16" rx="3" fill="var(--vscode-checkbox-background, #3c3c3c)" stroke="var(--vscode-checkbox-border, #6b6b6b)"/><path d="M43 118 l3 3 l7 -7" stroke="var(--vscode-checkbox-foreground, #f0f0f0)" stroke-width="2.5" fill="none"/>
+  <text x="66" y="123" fill="var(--vscode-foreground, #cccccc)" font-size="13" font-family="monospace">--chrome-kernel-logging</text>
+  <rect x="40" y="140" width="16" height="16" rx="3" fill="var(--vscode-checkbox-background, #3c3c3c)" stroke="var(--vscode-checkbox-border, #6b6b6b)"/><path d="M43 148 l3 3 l7 -7" stroke="var(--vscode-checkbox-foreground, #f0f0f0)" stroke-width="2.5" fill="none"/>
+  <text x="66" y="153" fill="var(--vscode-foreground, #cccccc)" font-size="13" font-family="monospace">--device-timing</text>
+  <rect x="40" y="170" width="16" height="16" rx="3" fill="var(--vscode-checkbox-background, #3c3c3c)" stroke="var(--vscode-checkbox-border, #6b6b6b)"/>
+  <text x="66" y="183" fill="var(--vscode-foreground, #cccccc)" font-size="13" font-family="monospace">--metric-sampling</text>
+  <!-- A fourth flag cut off and fading out, and a scrollbar: "the list goes on" without words. -->
+  <rect x="40" y="200" width="16" height="16" rx="3" fill="var(--vscode-checkbox-background, #3c3c3c)" stroke="var(--vscode-checkbox-border, #6b6b6b)" opacity="0.45"/>
+  <text x="66" y="213" fill="var(--vscode-foreground, #cccccc)" font-size="13" font-family="monospace" opacity="0.3">--chrome-call-logging</text>
+  <rect x="300" y="104" width="4" height="110" rx="2" fill="var(--vscode-scrollbarSlider-background, #79797966)"/>
+  <rect x="300" y="104" width="4" height="34" rx="2" fill="var(--vscode-scrollbarSlider-activeBackground, #bfbfbf66)"/>
+  <rect x="40" y="234" width="90" height="32" rx="4" fill="var(--vscode-button-background, #0e639c)"/>
+  <text x="85" y="255" text-anchor="middle" fill="var(--vscode-button-foreground, #ffffff)" font-size="14" font-family="sans-serif">Run</text>
+  <path d="M330 100 h40 m-10 -8 l10 8 l-10 8" stroke="var(--vscode-textLink-foreground, #3794ff)" stroke-width="3" fill="none"/>
+  <rect x="380" y="60" width="85" height="80" rx="8" fill="var(--vscode-editorWidget-background, #252526)" stroke="var(--vscode-widget-border, #454545)"/>
+  <text x="392" y="85" fill="var(--vscode-descriptionForeground, #9d9d9d)" font-size="13" font-family="sans-serif">Running</text>
+  <circle cx="398" cy="113" r="6" fill="var(--vscode-charts-blue, #3794ff)"/>
+  <text x="410" y="118" fill="var(--vscode-foreground, #cccccc)" font-size="13" font-family="sans-serif">my_app</text>
+  <path d="M422 146 v28 m-8 -10 l8 10 l8 -10" stroke="var(--vscode-textLink-foreground, #3794ff)" stroke-width="3" fill="none"/>
+  <rect x="380" y="182" width="85" height="44" rx="8" fill="var(--vscode-editorWidget-background, #252526)" stroke="var(--vscode-widget-border, #454545)"/>
+  <text x="422" y="209" text-anchor="middle" fill="var(--vscode-foreground, #cccccc)" font-size="13" font-family="sans-serif">View results</text>
+</svg>

@@ -1,0 +1,190 @@
+VTune Lite VS Code Extension - Third Party Programs
+
+This file lists third-party software used by the VTune Lite VS Code extension and
+reproduces the copyright and license notices required by those components.
+
+The VTune Lite VS Code extension itself is licensed under the MIT License; see the
+LICENSE file.
+
+================================================================================
+1. Components bundled in the VSIX (distributed with this extension)
+================================================================================
+
+The following components are vendored into the packaged extension (under
+media/vendor/) and are therefore redistributed with it. Their required copyright
+and license notices are reproduced below, grouped by license so that each
+license text appears only once. All components are used UNMODIFIED.
+
+--------------------------------------------------------------------------------
+1.1 MIT License
+--------------------------------------------------------------------------------
+
+    MIT License
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+Components under the MIT License:
+
+  @vscode-elements/elements
+    https://github.com/vscode-elements/elements
+    Web components used to render the VTune Lite Launcher form with native VS Code
+    styling. Vendored as media/vendor/vscode-elements.js.
+    Copyright (c) 2026 Adam Bender
+
+  @vscode/codicons  (code / CSS portion — the icon font is under CC-BY-4.0; see 1.2)
+    https://github.com/microsoft/vscode-codicons
+    The Codicon stylesheet, vendored as media/vendor/codicon.css.
+    Copyright (c) Microsoft Corporation
+
+--------------------------------------------------------------------------------
+1.2 Creative Commons Attribution 4.0 International (CC-BY-4.0)
+--------------------------------------------------------------------------------
+
+    The licensed material is licensed under the Creative Commons Attribution 4.0
+    International License (CC-BY-4.0). To view a copy of this license, visit
+    https://creativecommons.org/licenses/by/4.0/ and see the full license text
+    at https://github.com/microsoft/vscode-codicons/blob/main/LICENSE
+
+    DISCLAIMER: Unless otherwise separately undertaken by the Licensor, to the
+    extent possible, the Licensor offers the Licensed Material as-is and
+    as-available, and makes no representations or warranties of any kind
+    concerning the Licensed Material, whether express, implied, statutory, or
+    other.
+
+Components under the CC-BY-4.0 License:
+
+  @vscode/codicons  (icons / font portion)
+    https://github.com/microsoft/vscode-codicons
+    The Codicon icon font, vendored as media/vendor/codicon.ttf.
+    Copyright (c) Microsoft Corporation
+    Attribution: "Codicons" by Microsoft Corporation, licensed under CC-BY-4.0.
+    (The Git logo included in Codicons is by Jason Long, licensed under the
+    Creative Commons Attribution 3.0 Unported License,
+    https://creativecommons.org/licenses/by/3.0/ .)
+
+--------------------------------------------------------------------------------
+1.3 BSD 3-Clause License
+--------------------------------------------------------------------------------
+
+    Copyright (c) 2017 Google LLC. All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright notice, this
+       list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright notice,
+       this list of conditions and the following disclaimer in the documentation
+       and/or other materials provided with the distribution.
+
+    3. Neither the name of the copyright holder nor the names of its
+       contributors may be used to endorse or promote products derived from
+       this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+    AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+    IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+    DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+    FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+    DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+    SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+    CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+    OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Components under the BSD 3-Clause License:
+
+  Lit (lit, lit-html, lit-element, @lit/reactive-element, @lit/context)
+    https://github.com/lit/lit
+    The web-component runtime @vscode-elements/elements is built on. Not a direct
+    dependency: it is compiled into media/vendor/vscode-elements.js, the
+    @vscode-elements/elements bundle, so it is redistributed with it.
+    Copyright (c) 2017 Google LLC. All rights reserved.
+      (lit, lit-html, lit-element, @lit/reactive-element)
+    Copyright (c) 2021 Google LLC. All rights reserved.
+      (@lit/context)
+
+================================================================================
+2. Runtime components NOT bundled (loaded or invoked at run time)
+================================================================================
+
+The following components are NOT included in the VSIX and are NOT redistributed
+by this extension. They are loaded from a remote URL, or provided/installed
+separately by the user. They are listed here for transparency; their license
+texts are available at the URLs given.
+
+Perfetto UI (https://ui.perfetto.dev)
+    Traces are rendered by embedding the hosted Perfetto UI in a webview iframe.
+    Perfetto is loaded at runtime from https://ui.perfetto.dev; trace bytes are
+    passed to it via in-page postMessage and are not uploaded to any server.
+    Licensed under the Apache License, Version 2.0.
+    https://github.com/google/perfetto/blob/main/LICENSE
+
+Perfetto trace_processor_shell (optional, installed by the user)
+    The "Open as Large Trace" feature runs a local `trace_processor` server for
+    traces too large for the browser WASM engine. The user installs the binary and
+    names it in `vtuneLite.perfetto.traceProcessorPath`, or puts it on PATH; the
+    extension only locates and runs it. It is NOT bundled in the VSIX and NOT
+    downloaded. trace_processor is part of Perfetto and is licensed under the
+    Apache License, Version 2.0.
+    https://github.com/google/perfetto/blob/main/LICENSE
+
+vtune-lite (VTune Lite)
+    The GPU/host profiler this extension provides a front end for. It is
+    installed separately by the user and invoked as an external command; it is
+    not bundled or redistributed. An Intel Corporation project under the MIT
+    License, carried in its own repository.
+
+Python 3 and matplotlib
+    Provided by the user's own Python installation and invoked by a helper script
+    for the metrics drilldown. Not bundled or redistributed. Python is licensed
+    under the PSF License; matplotlib under the Matplotlib (BSD-style) License.
+
+Visual Studio Code
+    The host editor the extension runs inside, installed separately by the user.
+    Not bundled or redistributed. The Visual Studio Code product is under
+    Microsoft's proprietary license; the extension API type definitions
+    (@types/vscode) used at build time are MIT-licensed.
+
+================================================================================
+3. Development-only dependencies (not shipped in the packaged extension)
+================================================================================
+
+The following packages are used only to build, lint, and package the extension.
+They are declared in package.json under devDependencies and are excluded from the
+published VSIX via .vscodeignore. They are not redistributed. Each is distributed
+under the MIT license unless noted otherwise:
+
+    typescript                         Apache-2.0
+    typescript-eslint                  MIT
+    eslint                             MIT
+    @stylistic/eslint-plugin           MIT
+    globals                            MIT
+    @types/node                        MIT
+    @types/vscode                      MIT
+    @vscode/vsce                       MIT
+    @types/mocha                       MIT
+    @vscode/test-cli                   MIT
+    @vscode/test-electron              MIT
+    fast-check                         MIT
+
+Installed on demand by `npm run fuzz:setup` (not a devDependency, not shipped):
+
+    @jazzer.js/core                    Apache-2.0

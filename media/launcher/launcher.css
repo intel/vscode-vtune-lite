@@ -1,0 +1,374 @@
+/* Copyright (C) 2026 Intel Corporation
+   SPDX-License-Identifier: MIT
+
+   Layout for the launcher. The controls themselves are native VS Code web
+   components (@vscode-elements/elements): vscode-textfield, vscode-checkbox,
+   vscode-single-select, vscode-form-group (variant=settings-group), vscode-icon,
+   vscode-button. This file only handles page layout + the left-gutter "modified"
+   bar and more-actions gear that the Settings tree draws around each row. */
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+}
+
+/* ---- Top "target" bar: the application command (its own scope) ---- */
+.target {
+  flex: none;
+  padding: 14px 24px 12px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  background: var(--vscode-editor-background);
+}
+
+.target-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.target-title {
+  font-size: 1.1em;
+  font-weight: 600;
+  color: var(--vscode-settings-headerForeground, var(--vscode-foreground));
+}
+
+.target-input {
+  display: block;
+  width: 100%;
+}
+
+/* The setup command follows the application command in the same block, since both are
+   inputs and the setup one runs first. Spaced off the field above so the two do not
+   read as one control. */
+.setup-title {
+  margin-top: 12px;
+  margin-bottom: 6px;
+}
+
+/* ---- Search ---- */
+.searchbar {
+  flex: none;
+  padding: 12px 24px 6px;
+  background: var(--vscode-editor-background);
+}
+
+#search {
+  display: block;
+  width: 100%;
+}
+
+/* ---- Sub bar: N set / Reset all ---- */
+.subbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 24px 10px;
+  background: var(--vscode-editor-background);
+}
+
+.count {
+  color: var(--vscode-descriptionForeground);
+}
+
+/* ---- Main two-pane area ---- */
+.main {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.toc {
+  flex: none;
+  width: 140px;
+  overflow: auto;
+  padding: 10px 8px 10px 16px;
+  border-right: 1px solid var(--vscode-panel-border);
+}
+
+.toc a {
+  display: block;
+  padding: 3px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  line-height: 22px;
+  color: var(--vscode-foreground);
+  opacity: 0.9;
+}
+
+.toc a:hover {
+  opacity: 1;
+  background: var(--vscode-list-hoverBackground);
+}
+
+.toc a.active {
+  font-weight: bold;
+  opacity: 1;
+  background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground));
+}
+
+.list {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 0 0 24px;
+}
+
+/* Group section titles: large + bold so they clearly dominate the hierarchy */
+.group h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 16px 24px 4px 36px;
+  font-size: 1.7em;
+  font-weight: 600;
+  color: var(--vscode-settings-headerForeground, var(--vscode-foreground));
+  background: var(--vscode-editor-background);
+}
+
+/* ---- Flag rows: compact single unit (checkbox + flag name, then desc) ---- */
+.flag {
+  position: relative;
+  padding: 5px 24px 7px 36px;
+}
+
+.flag:hover {
+  background: var(--vscode-settings-rowHoverBackground, var(--vscode-list-hoverBackground));
+}
+
+.flag.disabled {
+  opacity: 0.5;
+}
+
+/* Content column: constrained but wide, so rows fill real horizontal space. */
+.flag-main {
+  max-width: 1000px;
+}
+
+/* Boolean: checkbox + flag name on one line; description indented beneath it. */
+.flag-check {
+  display: block;
+  font-weight: 600;
+}
+
+.flag.bool .flag-desc {
+  margin-left: 26px;
+}
+
+/* Value flags: bold flag name (primary anchor), lighter description, control. */
+.flag-name {
+  font-weight: 600;
+  color: var(--vscode-foreground);
+}
+
+.flag-desc {
+  margin-top: 1px;
+  font-size: 0.9em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.flag-control {
+  margin-top: 6px;
+}
+
+/* Only the two flags a listing can fill. A row, so the link sits beside the control rather than
+   under it; wrapping keeps both usable in a narrow editor group. Scoped rather than applied to
+   every .flag-control, because flex changes how a block-level child resolves its width and the
+   other flag rows (the path pickers especially) were laid out without it. */
+.flag-control.with-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Empties a multi-select without opening it: the component's own "Deselect all" lives inside the
+   dropdown. */
+.value-clear {
+  flex: none;
+}
+
+/* "List metric groups" / "List devices": opens the listing that can fill this flag
+   (src/infoPanel.ts). Styled as a link, but it is a button, having no URL to point at. */
+.flag-link {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--vscode-textLink-foreground);
+  font-family: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+
+.flag-link:hover:enabled {
+  color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+  text-decoration: underline;
+}
+
+.flag-link:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
+.flag-link:disabled {
+  color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground));
+  cursor: default;
+  text-decoration: none;
+}
+
+.flag-control .value {
+  display: block;
+  width: 420px;
+  max-width: 100%;
+}
+
+.flag-control vscode-single-select.value {
+  width: 340px;
+}
+
+.flag-control vscode-textfield[type="number"].value {
+  width: 200px;
+}
+
+/* short 2px vertical "modified" indicator */
+.modified-bar {
+  display: none;
+  position: absolute;
+  left: 28px;
+  top: 8px;
+  bottom: 8px;
+  border-left: 2px solid var(--vscode-settings-modifiedItemIndicator, var(--vscode-focusBorder));
+}
+
+.flag.set .modified-bar {
+  display: block;
+}
+
+/* more-actions gear: contextual, only on the hovered / focused row (as in
+   Settings) — never a permanent column on every modified row. */
+.gear {
+  position: absolute;
+  left: 4px;
+  top: 5px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.flag:hover .gear,
+.flag:focus-within .gear {
+  opacity: 1;
+}
+
+.note {
+  margin-top: 6px;
+  font-size: 0.9em;
+  color: var(--vscode-errorForeground);
+}
+
+.note:empty {
+  display: none;
+}
+
+/* The same line carrying a neutral status rather than a problem: a dynamic list still loading,
+   or one vtune-lite could not report. Not the error color, because neither stops a run. */
+.note.info {
+  color: var(--vscode-descriptionForeground);
+}
+
+.flag.locked .note {
+  color: var(--vscode-descriptionForeground);
+}
+
+/* More-actions menu */
+.menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 170px;
+  padding: 4px 0;
+  border-radius: 4px;
+  background: var(--vscode-menu-background, var(--vscode-dropdown-background));
+  color: var(--vscode-menu-foreground, var(--vscode-dropdown-foreground));
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, transparent));
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+}
+
+.menu-item {
+  padding: 5px 14px;
+  cursor: pointer;
+}
+
+.menu-item:hover {
+  background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground));
+  color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground));
+}
+
+/* ---- Sticky bottom: preview + Run ---- */
+/* A toolbar rather than a panel: the command sits directly on the bar, so the strip
+   stays shallow and the flags list keeps the height. */
+.bottom {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 24px;
+  border-top: 1px solid var(--vscode-panel-border);
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+}
+
+#run::part(base) {
+  padding: 7px 26px;
+  font-size: 1.1em;
+  font-weight: 600;
+}
+
+#copy-command {
+  flex: none;
+  opacity: 0.75;
+}
+
+#copy-command:hover {
+  opacity: 1;
+}
+
+/* No box and no label, so the strip stays shallow, but full foreground colour: this is
+   the command about to run, and dimming it made the one thing worth reading before
+   pressing Run the faintest text on the bar. Run keeps the emphasis by being the only
+   filled element. Capped at three lines, expressed against the line height so it stays
+   three, so a long command scrolls instead of growing the bar. */
+.preview {
+  flex: 1;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: calc(3 * 1.35em);
+  overflow: auto;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+  line-height: 1.35;
+  color: var(--vscode-foreground);
+}
+
+/* The one part of the preview that is not literal: the folder name a run picks when it
+   starts (see setPreview). Dimmed and italic so it is not mistaken for a real path,
+   while the directory it sits under, which IS real, reads as command text. */
+.preview .ph {
+  color: var(--vscode-descriptionForeground);
+  font-style: italic;
+}
+
+.hidden {
+  display: none !important;
+}

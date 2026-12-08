@@ -1,0 +1,176 @@
+/* Copyright (C) 2026 Intel Corporation
+   SPDX-License-Identifier: MIT
+
+   Styles for the assembly view webview (src/asmViewPanel.ts). Everything is the editor
+   theme's variables; the one thing of our own is the twelve source-line bands, which are
+   hues at a theme-dependent alpha so they read on light, dark and high-contrast themes
+   without a repaint from the host. */
+:root {
+  color-scheme: light dark;
+  --surface: var(--vscode-editor-background);
+  --mono: var(--vscode-editor-font-family, monospace);
+  --band-alpha: 0.16;
+  --band-alpha-strong: 0.34;
+}
+body.vscode-dark { --band-alpha: 0.22; --band-alpha-strong: 0.42; }
+body.vscode-high-contrast, body.vscode-high-contrast-light { --band-alpha: 0.3; --band-alpha-strong: 0.5; }
+body {
+  margin: 0; padding: 0; height: 100vh;
+  display: flex; flex-direction: column;
+  font-family: var(--vscode-font-family);
+  color: var(--vscode-foreground);
+  background: var(--surface);
+  font-size: 12px;
+}
+.hidden { display: none !important; }
+.muted, .note { color: var(--vscode-descriptionForeground); }
+
+header {
+  flex: 0 0 auto;
+  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  padding: 10px 16px;
+  background: var(--vscode-sideBar-background, var(--surface));
+  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+/* "Assembly" is boilerplate, every one of these tabs says it, so it recedes and the kernel
+   name takes the emphasis (the stall report's header does the same). */
+h1 {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  font-size: 11px; font-weight: 600; margin: 0;
+  text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--vscode-descriptionForeground);
+}
+h1 .kname {
+  padding-left: 10px;
+  border-left: 1px solid var(--vscode-panel-border, var(--vscode-editorWidget-border, transparent));
+  font-size: 13px; font-weight: 600;
+  text-transform: none; letter-spacing: 0;
+  color: var(--vscode-foreground);
+  word-break: break-all;
+}
+.badges { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.badge {
+  padding: 1px 7px; border-radius: 9px; font-size: 11px;
+  background: var(--vscode-badge-background); color: var(--vscode-badge-foreground);
+}
+.tools { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.file-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--vscode-descriptionForeground); }
+select {
+  font: inherit; font-size: 11px; padding: 2px 4px; max-width: 28ch;
+  color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border, transparent); border-radius: 2px;
+}
+.btn {
+  font: inherit; font-size: 11px; line-height: 1; padding: 4px 9px; cursor: pointer;
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  background: var(--vscode-button-secondaryBackground, transparent);
+  border: 1px solid var(--vscode-button-border, transparent); border-radius: 2px;
+}
+.btn:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-toolbar-hoverBackground)); }
+.btn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn:disabled:hover { background: var(--vscode-button-secondaryBackground, transparent); }
+.message { margin: 8px 16px; color: var(--vscode-errorForeground, var(--vscode-foreground)); }
+
+/* Two panes side by side, each its own scroll container, so the listing's header row and
+   the source's title stay put. The pane divider is the theme's panel border. */
+main { flex: 1 1 auto; min-height: 0; display: flex; }
+.pane { min-width: 0; min-height: 0; overflow: auto; }
+.source { flex: 0 0 42%; border-right: 1px solid var(--vscode-panel-border, var(--vscode-editorWidget-border, transparent)); }
+.listing { flex: 1 1 auto; }
+body.no-source .source { display: none; }
+body.no-source .listing { flex-basis: 100%; }
+
+.pane-head {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  padding: 6px 12px; font-size: 11px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-editorWidget-border, transparent));
+}
+.source-title { font-family: var(--mono); color: var(--vscode-foreground); }
+.pane-head .muted { word-break: break-all; }
+
+/* Source lines: a read-only rendering of the file, line numbers in the gutter. Only lines
+   that compiled to something are banded and clickable; the rest is context. */
+.src-lines {
+  list-style: none; margin: 0; padding: 4px 0 24px;
+  font-family: var(--mono); font-size: var(--vscode-editor-font-size, 12px);
+  line-height: 1.5; white-space: pre; tab-size: 4;
+}
+.src-lines li { display: flex; padding: 0 12px 0 0; }
+.src-lines li.has-asm { cursor: pointer; }
+.src-lines li.has-asm:hover { background: var(--vscode-list-hoverBackground); }
+.src-lines .ln {
+  flex: 0 0 5ch; text-align: right; padding-right: 1.2ch; user-select: none;
+  color: var(--vscode-editorLineNumber-foreground, var(--vscode-descriptionForeground));
+}
+.src-lines .code { flex: 1 1 auto; }
+
+/* The listing: offset, instruction with register spans, source link. */
+table { border-collapse: collapse; width: 100%; }
+thead th {
+  position: sticky; top: 0; z-index: 1;
+  text-align: left; font-weight: 600; font-size: 11px; padding: 6px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-editorWidget-border, transparent));
+}
+tbody td { padding: 1px 10px; vertical-align: baseline; white-space: nowrap; }
+tbody tr.row:hover > td { background: var(--vscode-list-hoverBackground); }
+tbody tr.row { cursor: default; }
+tbody tr.row:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+td.offset, td.instr, th.offset { font-family: var(--mono); font-size: var(--vscode-editor-font-size, 12px); }
+td.offset { color: var(--vscode-descriptionForeground); width: 11ch; }
+td.src, th.src { font-size: 11px; }
+td.src a { color: var(--vscode-textLink-foreground); text-decoration: none; }
+td.src a:hover { text-decoration: underline; }
+/* Whose code a row is when it is not the application's: SYCL, or plain "library code". */
+.lib-tag {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 8px;
+  white-space: nowrap;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+}
+tr.blocklabel > td {
+  padding-top: 8px; font-family: var(--mono);
+  color: var(--vscode-descriptionForeground);
+}
+
+/* A shared function's heading: in a caller, before the instructions it calls; in the
+   pseudo-kernel, where each function starts, with the kernels that call it. */
+tr.fnhead > td {
+  padding: 10px 6px 4px;
+  font-weight: 600;
+  border-top: 1px solid var(--vscode-panel-border, var(--vscode-editorWidget-border, transparent));
+}
+tr.fnhead a, .shared-nav a { color: var(--vscode-textLink-foreground); }
+.shared-nav { margin: 6px 16px 0; color: var(--vscode-descriptionForeground); }
+
+/* Bands: one hue per source line, shared by the listing rows and the source line. The hue
+   is a class so no style is ever set from script (the CSP forbids it). */
+.band-0 { --hue: 205; } .band-1 { --hue: 25; } .band-2 { --hue: 130; } .band-3 { --hue: 290; }
+.band-4 { --hue: 55; } .band-5 { --hue: 340; } .band-6 { --hue: 170; } .band-7 { --hue: 0; }
+.band-8 { --hue: 240; } .band-9 { --hue: 85; } .band-10 { --hue: 320; } .band-11 { --hue: 190; }
+tr.band > td, li.band { background: hsl(var(--hue) 70% 50% / var(--band-alpha)); }
+tr.band:hover > td { background: hsl(var(--hue) 70% 50% / var(--band-alpha-strong)); }
+
+/* Selection and what it lights: the selected row (focus border), its producers (word
+   highlight), the rows of a selected source line, and the source line of a selected row. */
+tr.row.selected > td {
+  background: var(--vscode-list-inactiveSelectionBackground, transparent);
+  box-shadow: inset 3px 0 0 var(--vscode-focusBorder, transparent);
+}
+tr.row.lit > td {
+  background: var(--vscode-editor-wordHighlightStrongBackground, transparent);
+  box-shadow: inset 3px 0 0 var(--vscode-editor-wordHighlightStrongBorder, var(--vscode-descriptionForeground));
+}
+tr.row.same-source > td { box-shadow: inset 3px 0 0 var(--vscode-focusBorder, transparent); }
+li.selected { box-shadow: inset 3px 0 0 var(--vscode-focusBorder, transparent); font-weight: 600; }
+
+/* Register hover, as in the stall report. */
+.reg.reg-lit {
+  background: var(--vscode-editor-findMatchHighlightBackground, transparent);
+  outline: 1px solid var(--vscode-editor-findMatchBorder, transparent);
+}

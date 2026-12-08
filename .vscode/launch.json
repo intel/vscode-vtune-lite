@@ -1,0 +1,40 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run VTune Lite Extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "preLaunchTask": "npm: compile"
+    },
+    {
+      // Runs test/integration/ in a debuggable Extension Development Host, reading the file
+      // list, launch args and mocha options from .vscode-test.mjs. Needs the "Extension Test
+      // Runner" extension (ms-vscode.extension-test-runner), which is what contributes
+      // `testConfiguration`; see .vscode/extensions.json.
+      //
+      // Preferred over `npm run test:integration` when working over Remote-SSH: the window is
+      // drawn by the VS Code you are already using, so no Xvfb and no display, and this VS
+      // Code is reused instead of downloading one into .vscode-test/.
+      "name": "VTune Lite Integration Tests",
+      "type": "extensionHost",
+      "request": "launch",
+      "testConfiguration": "${workspaceFolder}/.vscode-test.mjs",
+      // `args` here replaces .vscode-test.mjs's launchArgs, so its --disable-extensions has to
+      // be repeated: without it the window loads every installed extension, and one that
+      // grabs the active editor (Copilot Chat starting a request) times out the tests that
+      // wait for a file to become the active editor. `npm run test:integration` and CI were
+      // never affected.
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}", "--disable-extensions"],
+      // Both trees: the extension under test runs from out/, the tests from out-test/
+      // (ARCHITECTURE.md section 15, invariant 17).
+      "outFiles": [
+        "${workspaceFolder}/out/**/*.js",
+        "${workspaceFolder}/out-test/**/*.js"
+      ],
+      "preLaunchTask": "build: integration tests"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+# eslint enforces linebreak-style: unix, so a CRLF checkout fails `npm run lint` on every
+# file. Windows sets core.autocrlf=true by default, which is exactly that checkout, so the
+# line ending has to be pinned here rather than left to the contributor's git config.
+* text=auto eol=lf
+
+# Not text: never touch these.
+*.pdf binary
+*.png binary
+*.vsix binary

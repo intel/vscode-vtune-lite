@@ -1,0 +1,578 @@
+{
+  "name": "vtune-lite",
+  "displayName": "VTune™ Lite VScode Extension",
+  "description": "Browse VTune Lite profiling results and build profiler commands from within VS Code.",
+  "version": "0.8.0",
+  "publisher": "intel-corporation",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#00285a",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "vtune-lite",
+    "vtune",
+    "vtune-lite",
+    "profiling",
+    "gpu",
+    "trace",
+    "intel"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/intel/vscode-vtune-lite"
+  },
+  "bugs": {
+    "url": "https://github.com/intel/vscode-vtune-lite/issues"
+  },
+  "homepage": "https://github.com/intel/vscode-vtune-lite#readme",
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onWalkthrough:vtuneLite.getStarted"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "vtuneLite",
+          "title": "%vtuneLite.viewContainer.title%",
+          "icon": "media/activity_bar_icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "vtuneLite": [
+        {
+          "id": "vtuneLite.welcome",
+          "name": "%vtuneLite.view.welcome.name%",
+          "type": "webview",
+          "icon": "media/activity_bar_icon.svg",
+          "contextualTitle": "%vtuneLite.viewContainer.title%",
+          "when": "!vtuneLite.hasResults && !vtuneLite.hasActiveRuns"
+        },
+        {
+          "id": "vtuneLite.running",
+          "name": "%vtuneLite.view.running.name%",
+          "type": "webview",
+          "icon": "media/activity_bar_icon.svg",
+          "contextualTitle": "%vtuneLite.viewContainer.title%",
+          "when": "vtuneLite.hasActiveRuns"
+        },
+        {
+          "id": "vtuneLite.results",
+          "name": "%vtuneLite.view.results.name%",
+          "icon": "media/activity_bar_icon.svg",
+          "contextualTitle": "%vtuneLite.viewContainer.title%",
+          "when": "vtuneLite.hasResults"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "vtuneLite.openResult",
+        "title": "%vtuneLite.command.openResult.title%",
+        "category": "VTune Lite",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "vtuneLite.launch",
+        "title": "%vtuneLite.command.launch.title%",
+        "category": "VTune Lite",
+        "icon": "$(run)"
+      },
+      {
+        "command": "vtuneLite.replayRun",
+        "title": "%vtuneLite.command.replayRun.title%",
+        "category": "VTune Lite",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "vtuneLite.refresh",
+        "title": "%vtuneLite.command.refresh.title%",
+        "category": "VTune Lite",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "vtuneLite.openLargeTrace",
+        "title": "%vtuneLite.command.openLargeTrace.title%",
+        "category": "VTune Lite",
+        "icon": "$(server-process)"
+      },
+      {
+        "command": "vtuneLite.mergeTraces",
+        "title": "%vtuneLite.command.mergeTraces.title%",
+        "category": "VTune Lite",
+        "icon": "$(git-merge)"
+      },
+      {
+        "command": "vtuneLite.stallAnalysis",
+        "title": "%vtuneLite.command.stallAnalysis.title%",
+        "category": "VTune Lite"
+      },
+      {
+        "command": "vtuneLite.perfDrilldown",
+        "title": "%vtuneLite.command.perfDrilldown.title%",
+        "category": "VTune Lite",
+        "icon": "$(graph-line)"
+      },
+      {
+        "command": "vtuneLite.openAsm",
+        "title": "%vtuneLite.command.openAsm.title%",
+        "category": "VTune Lite",
+        "icon": "$(file-binary)"
+      },
+      {
+        "command": "vtuneLite.renameExperiment",
+        "title": "%vtuneLite.command.renameExperiment.title%",
+        "category": "VTune Lite",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "vtuneLite.copyPath",
+        "title": "%vtuneLite.command.copyPath.title%",
+        "category": "VTune Lite"
+      },
+      {
+        "command": "vtuneLite.removeExperiment",
+        "title": "%vtuneLite.command.removeExperiment.title%",
+        "category": "VTune Lite",
+        "icon": "$(close)"
+      },
+      {
+        "command": "vtuneLite.refreshRuntime",
+        "title": "%vtuneLite.command.refreshRuntime.title%",
+        "category": "VTune Lite",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "vtuneLite.showRuntimeStatus",
+        "title": "%vtuneLite.command.showRuntimeStatus.title%",
+        "category": "VTune Lite"
+      },
+      {
+        "command": "vtuneLite.showLog",
+        "title": "%vtuneLite.command.showLog.title%",
+        "category": "VTune Lite"
+      },
+      {
+        "command": "vtuneLite.openSetting",
+        "title": "%vtuneLite.command.openSetting.title%",
+        "category": "VTune Lite",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "vtuneLite.openSourceRef",
+        "title": "%vtuneLite.command.openSourceRef.title%",
+        "category": "VTune Lite"
+      },
+      {
+        "command": "vtuneLite.chooseSourceFolder",
+        "title": "%vtuneLite.command.chooseSourceFolder.title%",
+        "category": "VTune Lite"
+      },
+      {
+        "command": "vtuneLite.openRecentResult",
+        "title": "%vtuneLite.command.openRecentResult.title%",
+        "category": "VTune Lite"
+      },
+      {
+        "command": "vtuneLite.forgetRecentResult",
+        "title": "%vtuneLite.command.forgetRecentResult.title%",
+        "category": "VTune Lite"
+      },
+      {
+        "command": "vtuneLite.openTrace",
+        "title": "%vtuneLite.command.openTrace.title%",
+        "category": "VTune Lite",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "vtuneLite.openMetrics",
+        "title": "%vtuneLite.command.openMetrics.title%",
+        "category": "VTune Lite",
+        "icon": "$(graph-line)"
+      },
+      {
+        "command": "vtuneLite.openStallReport",
+        "title": "%vtuneLite.command.openStallReport.title%",
+        "category": "VTune Lite",
+        "icon": "$(pulse)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "vtuneLite.renameExperiment",
+        "key": "F2",
+        "when": "focusedView == vtuneLite.results"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "vtuneLite.openResult",
+          "when": "view == vtuneLite.results || view == vtuneLite.welcome",
+          "group": "navigation@1"
+        },
+        {
+          "command": "vtuneLite.launch",
+          "when": "(view == vtuneLite.results || view == vtuneLite.welcome) && vtuneLite.binaryOk",
+          "group": "navigation@2"
+        },
+        {
+          "command": "vtuneLite.refresh",
+          "when": "view == vtuneLite.results || view == vtuneLite.welcome",
+          "group": "navigation@3"
+        },
+        {
+          "command": "vtuneLite.openSetting",
+          "when": "view == vtuneLite.results || view == vtuneLite.welcome",
+          "group": "navigation@4"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "vtuneLite.openSourceRef",
+          "when": "false"
+        },
+        {
+          "command": "vtuneLite.chooseSourceFolder",
+          "when": "false"
+        },
+        {
+          "command": "vtuneLite.stallAnalysis",
+          "when": "false"
+        },
+        {
+          "command": "vtuneLite.perfDrilldown",
+          "when": "false"
+        },
+        {
+          "command": "vtuneLite.openAsm",
+          "when": "false"
+        },
+        {
+          "command": "vtuneLite.openRecentResult",
+          "when": "false"
+        },
+        {
+          "command": "vtuneLite.forgetRecentResult",
+          "when": "false"
+        },
+        {
+          "command": "vtuneLite.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "vtuneLite.openTrace",
+          "when": "vtuneLite.hasResults"
+        },
+        {
+          "command": "vtuneLite.openMetrics",
+          "when": "vtuneLite.hasResults"
+        },
+        {
+          "command": "vtuneLite.openStallReport",
+          "when": "vtuneLite.hasResults"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "vtuneLite.replayRun",
+          "when": "view == vtuneLite.results && viewItem =~ /\\.replayable/ && vtuneLite.binaryOk",
+          "group": "inline"
+        },
+        {
+          "command": "vtuneLite.openLargeTrace",
+          "when": "view == vtuneLite.results && viewItem == vtuneLite.traceFile",
+          "group": "inline"
+        },
+        {
+          "command": "vtuneLite.mergeTraces",
+          "when": "view == vtuneLite.results && viewItem =~ /\\.mergeable/",
+          "group": "inline"
+        },
+        {
+          "command": "vtuneLite.perfDrilldown",
+          "when": "view == vtuneLite.results && viewItem == vtuneLite.perfMetricsFile",
+          "group": "inline"
+        },
+        {
+          "command": "vtuneLite.openAsm",
+          "when": "view == vtuneLite.results && viewItem == vtuneLite.kernel",
+          "group": "inline"
+        },
+        {
+          "command": "vtuneLite.removeExperiment",
+          "when": "view == vtuneLite.results && viewItem =~ /^vtuneLite\\.run/",
+          "group": "inline"
+        },
+        {
+          "command": "vtuneLite.renameExperiment",
+          "when": "view == vtuneLite.results && viewItem =~ /^vtuneLite\\.run/",
+          "group": "modify@1"
+        },
+        {
+          "command": "vtuneLite.copyPath",
+          "when": "view == vtuneLite.results && viewItem =~ /^vtuneLite\\.(run|dir|file|traceFile|perfMetricsFile)/",
+          "group": "6_copypath@1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "VTune Lite",
+      "properties": {
+        "vtuneLite.path": {
+          "type": "string",
+          "default": "vtune-lite",
+          "description": "%vtuneLite.config.path%",
+          "scope": "machine",
+          "order": 1
+        },
+        "vtuneLite.setupCommand": {
+          "type": "string",
+          "default": "",
+          "description": "%vtuneLite.config.setupCommand%",
+          "scope": "machine",
+          "order": 2
+        },
+        "vtuneLite.defaultResultDir": {
+          "type": "string",
+          "default": "",
+          "description": "%vtuneLite.config.defaultResultDir%",
+          "scope": "machine",
+          "order": 3
+        },
+        "vtuneLite.perfetto.embedded": {
+          "type": "boolean",
+          "default": true,
+          "description": "%vtuneLite.config.perfetto.embedded%",
+          "order": 4
+        },
+        "vtuneLite.perfetto.traceProcessorPath": {
+          "type": "string",
+          "default": "trace_processor",
+          "markdownDescription": "%vtuneLite.config.perfetto.traceProcessorPath%",
+          "scope": "machine",
+          "order": 5
+        },
+        "vtuneLite.log.captureConsole": {
+          "type": "boolean",
+          "default": true,
+          "description": "%vtuneLite.config.log.captureConsole%",
+          "order": 6
+        },
+        "vtuneLite.session.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%vtuneLite.config.session.enabled%",
+          "order": 7
+        },
+        "vtuneLite.captureAssembly.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%vtuneLite.config.captureAssembly.enabled%",
+          "order": 7
+        },
+        "vtuneLite.docker.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "%vtuneLite.config.docker.enabled%",
+          "scope": "machine",
+          "order": 8
+        },
+        "vtuneLite.docker.container": {
+          "type": "string",
+          "default": "",
+          "description": "%vtuneLite.config.docker.container%",
+          "scope": "machine",
+          "order": 9
+        },
+        "vtuneLite.docker.path": {
+          "type": "string",
+          "default": "vtune-lite",
+          "description": "%vtuneLite.config.docker.path%",
+          "scope": "machine",
+          "order": 10
+        },
+        "vtuneLite.docker.resultMount": {
+          "type": "string",
+          "default": "",
+          "description": "%vtuneLite.config.docker.resultMount%",
+          "scope": "machine",
+          "order": 11
+        },
+        "vtuneLite.docker.setupCommand": {
+          "type": "string",
+          "default": "",
+          "description": "%vtuneLite.config.docker.setupCommand%",
+          "scope": "machine",
+          "order": 12
+        }
+      }
+    },
+    "walkthroughs": [
+      {
+        "id": "vtuneLite.getStarted",
+        "title": "%vtuneLite.walkthrough.title%",
+        "description": "%vtuneLite.walkthrough.description%",
+        "steps": [
+          {
+            "id": "configure",
+            "title": "%vtuneLite.walkthrough.configure.title%",
+            "description": "%vtuneLite.walkthrough.configure.description%",
+            "media": {
+              "svg": "media/walkthrough/configure.svg",
+              "altText": "%vtuneLite.walkthrough.configure.altText%"
+            },
+            "completionEvents": [
+              "onEvent:vtuneLite.walkthrough.codeDriven"
+            ],
+            "when": "!vtuneLite.binaryOk"
+          },
+          {
+            "id": "connected",
+            "title": "%vtuneLite.walkthrough.connected.title%",
+            "description": "%vtuneLite.walkthrough.connected.description%",
+            "media": {
+              "svg": "media/walkthrough/configure.svg",
+              "altText": "%vtuneLite.walkthrough.configure.altText%"
+            },
+            "completionEvents": [
+              "onEvent:vtuneLite.walkthrough.codeDriven"
+            ],
+            "when": "vtuneLite.binaryOk"
+          },
+          {
+            "id": "launch",
+            "title": "%vtuneLite.walkthrough.launch.title%",
+            "description": "%vtuneLite.walkthrough.launch.description%",
+            "media": {
+              "svg": "media/walkthrough/launch.svg",
+              "altText": "%vtuneLite.walkthrough.launch.altText%"
+            },
+            "completionEvents": [
+              "onEvent:vtuneLite.walkthrough.codeDriven"
+            ],
+            "when": "vtuneLite.binaryOk"
+          },
+          {
+            "id": "selectResult",
+            "title": "%vtuneLite.walkthrough.selectResult.title%",
+            "description": "%vtuneLite.walkthrough.selectResult.description%",
+            "media": {
+              "svg": "media/walkthrough/selectResult.svg",
+              "altText": "%vtuneLite.walkthrough.selectResult.altText%"
+            },
+            "completionEvents": [
+              "onEvent:vtuneLite.walkthrough.codeDriven"
+            ]
+          },
+          {
+            "id": "openResultWaiting",
+            "title": "%vtuneLite.walkthrough.openResultWaiting.title%",
+            "description": "%vtuneLite.walkthrough.openResultWaiting.description%",
+            "media": {
+              "svg": "media/walkthrough/none.svg",
+              "altText": "%vtuneLite.walkthrough.none.altText%"
+            },
+            "completionEvents": [
+              "onEvent:vtuneLite.walkthrough.codeDriven"
+            ],
+            "when": "!vtuneLite.hasResults"
+          },
+          {
+            "id": "openResult",
+            "title": "%vtuneLite.walkthrough.openResult.title%",
+            "description": "%vtuneLite.walkthrough.openResult.description%",
+            "media": {
+              "svg": "media/walkthrough/openResult.svg",
+              "altText": "%vtuneLite.walkthrough.openResult.altText%"
+            },
+            "completionEvents": [
+              "onEvent:vtuneLite.walkthrough.codeDriven"
+            ],
+            "when": "vtuneLite.hasResults"
+          },
+          {
+            "id": "metricsWaiting",
+            "title": "%vtuneLite.walkthrough.metricsWaiting.title%",
+            "description": "%vtuneLite.walkthrough.metricsWaiting.description%",
+            "media": {
+              "svg": "media/walkthrough/none.svg",
+              "altText": "%vtuneLite.walkthrough.none.altText%"
+            },
+            "completionEvents": [
+              "onEvent:vtuneLite.walkthrough.codeDriven"
+            ],
+            "when": "!vtuneLite.hasResults"
+          },
+          {
+            "id": "metrics",
+            "title": "%vtuneLite.walkthrough.metrics.title%",
+            "description": "%vtuneLite.walkthrough.metrics.description%",
+            "media": {
+              "svg": "media/walkthrough/metrics.svg",
+              "altText": "%vtuneLite.walkthrough.metrics.altText%"
+            },
+            "completionEvents": [
+              "onEvent:vtuneLite.walkthrough.codeDriven"
+            ],
+            "when": "vtuneLite.hasResults"
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "clean": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\"",
+    "vendor": "node scripts/copy-vendor.mjs",
+    "watch": "tsc -watch -p ./",
+    "lint": "eslint src",
+    "compile-tests": "tsc -p tsconfig.test.json",
+    "test:unit": "npm run compile-tests && node --test out-test/test/*.test.js",
+    "fuzz:setup": "npm i --no-save @jazzer.js/core@^4.0.0",
+    "fuzz:compile": "tsc -p tsconfig.fuzz.json",
+    "fuzz": "npm run fuzz:compile && jazzer ./out-fuzz/fuzz/commandCompose.fuzz --sync -- -max_total_time=60",
+    "fuzz:cov": "npm run fuzz:compile && jazzer ./out-fuzz/fuzz/commandCompose.fuzz --sync --coverage --coverageDirectory coverage/fuzz-commandCompose -- -runs=100000",
+    "test:integration": "npm run vendor && npm run compile && npm run compile-tests && vscode-test",
+    "vscode:prepublish": "npm run clean && npm run vendor && npm run compile",
+    "package": "vsce package",
+    "publish": "vsce publish"
+  },
+  "devDependencies": {
+    "@stylistic/eslint-plugin": "^5.10.0",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.6.2",
+    "@types/vscode": "^1.93.0",
+    "@vscode-elements/elements": "^2.5.1",
+    "@vscode/codicons": "^0.0.45",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.0.0",
+    "eslint": "^10.11.0",
+    "fast-check": "^4.10.2",
+    "globals": "^17.12.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.70.0"
+  },
+  "overrides": {
+    "diff": "^8.0.3",
+    "serialize-javascript": "^7.1.3",
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8"
+  }
+}
