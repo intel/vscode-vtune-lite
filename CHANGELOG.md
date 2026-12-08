@@ -7,6 +7,11 @@ were updated to the current names, so a setting, command or file they mention is
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-08
+
+### Changed
+- No change in behaviour: code comments and documentation only.
+
 ## [0.8.0] - 2026-12-06
 
 ### Added
