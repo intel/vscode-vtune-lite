@@ -24,7 +24,7 @@ import {
   readPerfCsvFile
 } from "../src/perfMetricsCsv";
 import {
-  MAX_CANDIDATES,
+  MAX_MATCHES,
   MAX_POINTS,
   bucketEdges,
   buildPerfDrilldownModel,
@@ -35,8 +35,9 @@ import {
   isPlottedCounter,
   metricCategory,
   metricNameTokens,
-  pickerCandidates,
   sampleBuckets,
+  searchInstances,
+  selectionRefusal,
   throughputGbps,
   xAxisFor
 } from "../src/perfDrilldown";
@@ -195,13 +196,7 @@ test("buildPerfDrilldownModel charts one instance on the sample clock relative t
       { title: "Frequency (MHz)", unit: "MHz", counters: ["AvgGpuCoreFrequencyMHz[MHz]"] }
     ]
   );
-  assert.deepEqual(
-    model.candidates.map((c) => [c.globalInstanceId, c.samples]),
-    [
-      [1, 3],
-      [4, 2]
-    ]
-  );
+  assert.equal(model.instanceCount, 2);
   assert.equal(model.compare, undefined);
 });
 
@@ -358,6 +353,13 @@ function gemmBlock(id: number, kernel = "GEMM[SIMD32 {1; 1024; 1} {1024; 1; 1}]"
   return ["Kernel, GlobalInstanceId", `"${kernel}", ${id}`, lines[2], ...lines.slice(9, 11)].join("\n") + "\n\n";
 }
 
+const MEMORY_COPY = "zeCommandListAppendMemoryCopy(M2D)[4194304]";
+
+/** 2600 instances for the picker searches: GEMM at the odd ids, a memory copy at the even ones. */
+function alternatingCsv(): PerfCsv {
+  return parsePerfCsv(Array.from({ length: 2600 }, (_, i) => gemmBlock(i + 1, i % 2 === 0 ? undefined : MEMORY_COPY)).join(""));
+}
+
 test("readPerfCsvFile indexes what parsePerfCsv parses, and loadInstanceRows reads the same rows", async () => {
   for (const text of [BLOCK_CSV, QUERY_CSV, FLAT_CSV]) {
     const file = tempCsv(text);
@@ -393,7 +395,7 @@ test("readPerfCsvFile reads a file across many read chunks, one row span per ins
   }
 });
 
-test("buildPerfDrilldownModel refuses rows not read yet, and counts the picker's samples without them", async () => {
+test("buildPerfDrilldownModel refuses rows not read yet, and the search counts samples without them", async () => {
   const file = tempCsv(BLOCK_CSV);
   const csv = await readPerfCsvFile(file);
   const refused = buildPerfDrilldownModel(csv, { instance: 4 });
@@ -405,8 +407,9 @@ test("buildPerfDrilldownModel refuses rows not read yet, and counts the picker's
   const model = buildPerfDrilldownModel(csv, { instance: 4, compare: 1 });
   assert.ok(!isModelError(model));
   assert.equal(model.compare, undefined);
-  assert.deepEqual(model.candidates.map((c) => [c.globalInstanceId, c.samples]), [[1, 3], [4, 2]]);
-  assert.equal(model.candidateTotal, 2);
+  // "e" is in both names: zeCommandListAppendMemoryCopy and GEMM.
+  assert.deepEqual(searchInstances(csv, "e", 4).matches.map((c) => [c.globalInstanceId, c.samples]), [[1, 3], [4, 2]]);
+  assert.equal(model.instanceCount, 2);
 });
 
 test("loadInstanceRows throws when the file changed since it was indexed", async () => {
@@ -419,39 +422,95 @@ test("loadInstanceRows throws when the file changed since it was indexed", async
   assert.ok(gemm.instance.pending, "still unread, so a retry reads again");
 });
 
-test("pickerCandidates lists every instance up to the cap, past it the kernel's own nearest the primary", () => {
-  // Alternating GEMM and a second kernel, so each has more instances than the cap.
-  const count = 2 * MAX_CANDIDATES + 600;
-  const other = "zeCommandListAppendMemoryCopy(M2D)[4194304]";
-  const csv = parsePerfCsv(Array.from({ length: count }, (_, i) => gemmBlock(i + 1, i % 2 === 0 ? undefined : other)).join(""));
-  const instance = (id: number): NonNullable<ReturnType<typeof findInstance>>["instance"] => {
-    const hit = findInstance(csv, id);
-    assert.ok(hit);
-    return hit.instance;
-  };
+test("searchInstances: nothing typed lists the charted kernel's instances nearest it", () => {
+  // 1300 GEMMs and 1300 memory copies, alternating.
+  const csv = alternatingCsv();
 
-  const small = parsePerfCsv(BLOCK_CSV);
-  assert.equal(pickerCandidates(small, instance(1), undefined).candidates.length, 2);
+  // The first GEMM: the window starts at the list's start, and every row is a GEMM.
+  const first = searchInstances(csv, "", 1);
+  assert.equal(first.nearby, true);
+  assert.equal(first.total, 1300);
+  assert.equal(first.matches.length, MAX_MATCHES);
+  assert.ok(first.matches.every((c) => c.kernel.startsWith("GEMM")));
+  assert.deepEqual(first.matches.slice(0, 2).map((c) => [c.globalInstanceId, c.nth, c.nthOf]), [[1, 1, 1300], [3, 2, 1300]]);
+  assert.equal(first.kernel, "GEMM", "the footer's name, without the launch shape");
 
-  // The first GEMM: the window starts at the list's start.
-  const first = pickerCandidates(csv, instance(1), undefined);
-  assert.equal(first.candidateTotal, count);
-  assert.equal(first.candidates.length, MAX_CANDIDATES);
-  assert.ok(first.candidates.every((c) => c.kernel.startsWith("GEMM")));
-  assert.equal(first.candidates[0].globalInstanceId, 1);
-
-  // A GEMM in the middle sits mid-window; another kernel's compare instance is kept, in file order.
-  const mid = pickerCandidates(csv, instance(1301), 2);
-  const ids = mid.candidates.map((c) => c.globalInstanceId);
-  assert.equal(ids.length, MAX_CANDIDATES + 1);
-  assert.ok(ids.includes(1301) && ids.includes(2));
+  // A GEMM in the middle sits mid-window, in file order.
+  const ids = searchInstances(csv, "", 1301).matches.map((c) => c.globalInstanceId);
+  assert.ok(Math.abs(ids.indexOf(1301) - MAX_MATCHES / 2) <= 1);
   assert.deepEqual(ids, [...ids].sort((a, b) => a - b));
-  assert.ok(Math.abs(ids.indexOf(1301) - MAX_CANDIDATES / 2) <= 1);
 
-  // The last GEMM: the window slides back to end at it.
-  const last = pickerCandidates(csv, instance(count - 1), undefined);
-  assert.equal(last.candidates.length, MAX_CANDIDATES);
-  assert.equal(last.candidates[MAX_CANDIDATES - 1].globalInstanceId, count - 1);
+  // The last GEMM, #2599: the window slides back to end at it.
+  const last = searchInstances(csv, "", 2599).matches;
+  assert.equal(last[last.length - 1].globalInstanceId, 2599);
+
+  // An id the CSV lacks falls back to the file's first instances.
+  const unknown = searchInstances(csv, "", 99999);
+  assert.equal(unknown.nearby, false);
+  assert.equal(unknown.matches[0].globalInstanceId, 1);
+});
+
+test("searchInstances: digits match ids by prefix, shortest first, and a name matches in any case", () => {
+  const csv = alternatingCsv();
+
+  // 12, 120 to 129, 1200 to 1299.
+  const byId = searchInstances(csv, "12", 1);
+  assert.equal(byId.total, 111);
+  assert.deepEqual(byId.matches.slice(0, 3).map((c) => c.globalInstanceId), [12, 120, 121]);
+  assert.deepEqual(searchInstances(csv, " #12 ", 1).matches, byId.matches, "a leading # and spaces are ignored");
+  // #12 is the sixth memory copy.
+  assert.deepEqual([byId.matches[0].nth, byId.matches[0].nthOf], [6, 1300]);
+
+  const byName = searchInstances(csv, "MEMORYCOPY", 1);
+  assert.equal(byName.total, 1300);
+  assert.ok(byName.matches.every((c) => c.globalInstanceId % 2 === 0));
+  assert.equal(byName.matches[0].globalInstanceId, 2);
+
+  assert.deepEqual(searchInstances(csv, "no such kernel", 1), { matches: [], total: 0, nearby: false });
+});
+
+test("searchInstances: othersOnly leaves the charted instance out, and both boxes list the first instances when its kernel ran once", () => {
+  const alternating = alternatingCsv();
+
+  // Charting GEMM #1301: the counts drop it too, so the footer never counts a row it hides.
+  const nearby = searchInstances(alternating, "", 1301, true);
+  assert.equal(nearby.nearby, true);
+  assert.equal(nearby.total, 1299);
+  assert.equal(nearby.matches.length, MAX_MATCHES);
+  assert.ok(!nearby.matches.some((c) => c.globalInstanceId === 1301));
+  assert.equal(searchInstances(alternating, "gemm", 1301, true).total, 1299);
+  assert.deepEqual(searchInstances(alternating, "1301", 1301, true), { matches: [], total: 0, nearby: false });
+
+  // One GEMM (#50) among 149 memory copies: nothing else of GEMM, so the file's first 100 instead.
+  const once = parsePerfCsv(Array.from({ length: 150 }, (_, i) => gemmBlock(i + 1, i + 1 === 50 ? undefined : MEMORY_COPY)).join(""));
+  const fallback = searchInstances(once, "", 50, true);
+  assert.deepEqual([fallback.nearby, fallback.fallback, fallback.kernel, fallback.total], [false, true, "GEMM", 149]);
+  assert.equal(fallback.matches.length, MAX_MATCHES);
+  assert.equal(fallback.matches[0].globalInstanceId, 1);
+  assert.ok(!fallback.matches.some((c) => c.globalInstanceId === 50));
+  // The primary box falls back too, and keeps the lone GEMM in its list and count.
+  const primary = searchInstances(once, "", 50);
+  assert.deepEqual([primary.nearby, primary.fallback, primary.kernel, primary.total], [false, true, "GEMM", 150]);
+  assert.equal(primary.matches.length, MAX_MATCHES);
+  assert.equal(primary.matches[49].globalInstanceId, 50);
+
+  // A capture of one instance has nothing to fall back on.
+  assert.deepEqual(searchInstances(parsePerfCsv(gemmBlock(4)), "", 4, true), {
+    matches: [],
+    total: 0,
+    nearby: false,
+    fallback: true,
+    kernel: "GEMM"
+  });
+});
+
+test("selectionRefusal names a typed id the CSV lacks, and a compare that is the charted one", () => {
+  const csv = parsePerfCsv(BLOCK_CSV);
+  assert.equal(selectionRefusal(csv, 4, undefined, "metrics_0.csv"), undefined);
+  assert.equal(selectionRefusal(csv, 4, 1, "metrics_0.csv"), undefined);
+  assert.equal(selectionRefusal(csv, 7, undefined, "metrics_0.csv"), "No kernel instance 7 in metrics_0.csv.");
+  assert.equal(selectionRefusal(csv, 4, 99, "metrics_0.csv"), "No kernel instance 99 in metrics_0.csv.");
+  assert.match(selectionRefusal(csv, 4, 4, "metrics_0.csv") ?? "", /^Instance 4 is the one already charted/);
 });
 
 test("PerfCsvCache reuses an unchanged file's index, and scans a rewritten one again", async () => {

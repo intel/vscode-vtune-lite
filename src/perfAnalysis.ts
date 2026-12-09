@@ -10,8 +10,8 @@ import * as path from "path";
 import { RunModel, metricsCsvIndex } from "./runDiscovery";
 import { classifyMetricsCsvs } from "./metricsCsv";
 import { PerfCsv, PerfCsvCache, PerfDevice, PerfInstance, findInstance, isPerfMetricsHeader, loadInstanceRows, pendingBytes, readPerfCsvFile } from "./perfMetricsCsv";
-import { PerfDrilldownModel, buildPerfDrilldownModel, isModelError } from "./perfDrilldown";
-import { AsmHook, PerfDrilldownPanel, panelTitle } from "./perfDrilldownPanel";
+import { PerfDrilldownModel, buildPerfDrilldownModel, isModelError, searchInstances, selectionRefusal } from "./perfDrilldown";
+import { AsmHook, DrilldownSource, PerfDrilldownPanel, panelTitle } from "./perfDrilldownPanel";
 import { asmEntriesFor, openAsmView } from "./asmAnalysis";
 import { asmRequestForInstance, resolveAsm } from "./asmResolve";
 import { detach } from "./util";
@@ -162,7 +162,15 @@ export async function openPerfDrilldown(
     output
   );
   output.info(`[metrics] ${path.basename(csvPath)}: instance ${instance} of ${model.primary.kernel}`);
-  panel.setResult(model, build, csvPath, asmHook(context, run, output, request));
+  // A trace link names its instance and the tree never does. A linked chart keeps that
+  // instance: only its compare box is a picker.
+  const pinned = request.instance !== undefined;
+  const source: DrilldownSource = {
+    build,
+    search: (query, around, othersOnly) => searchInstances(csv, query, around, othersOnly),
+    refusal: (primary, compare) => selectionRefusal(csv, primary, compare, path.basename(csvPath))
+  };
+  panel.setResult(model, source, csvPath, pinned, asmHook(context, run, output, request));
 }
 
 /**

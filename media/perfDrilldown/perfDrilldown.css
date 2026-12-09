@@ -108,16 +108,97 @@ header a + a {
   flex: 0 0 auto;
 }
 
-.control vscode-single-select,
-.control vscode-multi-select {
+.control vscode-multi-select,
+.control vscode-textfield {
   width: 100%;
 }
 
-/* Under the pickers when a long capture's instance list was cut to the kernel's own. */
-.candidates-note {
+/* An instance search box. Positioned so its suggestion list drops down under it. */
+.control.picker {
+  position: relative;
+  width: 300px;
+}
+
+/* The suggestion list: wider than the box, since a row holds a kernel name and its position. */
+.suggest {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  width: 560px;
+  max-width: calc(100vw - 32px);
+  max-height: 320px;
+  overflow-y: auto;
+  /* Scrolling past the list's end stops there, instead of moving the chart behind it. */
+  overscroll-behavior: contain;
+  margin-top: 2px;
+  border: 1px solid var(--vscode-editorSuggestWidget-border, var(--vscode-panel-border));
+  background: var(--vscode-editorSuggestWidget-background, var(--vscode-editor-background));
+  color: var(--vscode-editorSuggestWidget-foreground, var(--vscode-foreground));
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+
+/* One instance: id, kernel name cut to fit, then its call and size. */
+.suggest-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* The instance the box charts now gets the hover grey too, so it stands out in the list. */
+.suggest-row:hover,
+.suggest-row.current {
+  background: var(--vscode-list-hoverBackground);
+}
+
+/* After the grey rule, so the row picked with the arrow keys wins over it. */
+.suggest-row.active {
+  background: var(--vscode-editorSuggestWidget-selectedBackground, var(--vscode-list-activeSelectionBackground));
+  color: var(--vscode-editorSuggestWidget-selectedForeground, var(--vscode-list-activeSelectionForeground));
+}
+
+/* The instance the box charts now, also in bold, so it differs from a merely hovered row. */
+.suggest-row.current .suggest-id {
+  font-weight: 600;
+}
+
+.suggest-id {
+  flex: 0 0 auto;
+  min-width: 4em;
+  font-family: var(--vscode-editor-font-family);
+}
+
+.suggest-kernel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--vscode-editor-font-family);
+}
+
+.suggest-meta {
+  flex: 0 0 auto;
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* "Showing 50 of 625 matches", or how to search further. */
+.suggest-footer {
+  display: block;
+  padding: 4px 8px;
+  border-top: 1px solid var(--vscode-panel-border);
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* Under the controls when a pick was not charted, e.g. a typed id the CSV lacks. */
+.picker-note {
   margin: 0;
   padding: 0 12px 4px;
-  color: var(--vscode-descriptionForeground);
+  color: var(--vscode-errorForeground);
 }
 
 .message {

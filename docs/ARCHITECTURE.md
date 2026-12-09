@@ -1619,11 +1619,17 @@ flowchart LR
    `ReportId`, likewise relative; else the sub-device of a query instance; else the sample
    number), the primary instance's series, an optional compare instance's series (matched by
    counter name, so one from another device still overlays), each `[bytes]` series'
-   throughput, and the list of
-   instances for the pickers: every one up to `MAX_CANDIDATES` (1000), past it the primary
-   kernel's own nearest the primary plus the compare instance (`pickerCandidates`), with
-   `candidateTotal` so the webview can say the list was cut. The rows of the primary and the
-   compare instance must have been read (`loadInstanceRows`) first. An instance of more than
+   throughput, and `instanceCount`. The model carries **no instance list**: a capture can
+   hold thousands, so the pickers search instead. `searchInstances` answers each
+   keystroke from the index with at most `MAX_MATCHES` (100) rows: nothing typed lists the
+   charted kernel's instances nearest the charted one, digits match ids by prefix, anything else
+   matches kernel names in any case. The compare box's lists and counts leave out the charted
+   instance (`othersOnly`), or the one a pick is still loading. When the charted kernel has no
+   other instance (a kernel run once), nothing typed lists the CSV's first instances instead
+   (`fallback`), in either box, so the list holds something to pick. Each row gives its place
+   among its kernel's instances as "5th of 625", not "#5", since "#5" is how ids are written. `selectionRefusal` names a typed id the CSV lacks. The
+   rows of the primary and the compare instance must have been read (`loadInstanceRows`)
+   first. An instance of more than
    `MAX_POINTS` (10,000) samples is **thinned**: its samples are cut into 5,000 consecutive
    buckets, and every series keeps each bucket's lowest and highest value in the order they
    occurred, at the bucket's first and last X (`sampleBuckets`, `downsample`), so a one-sample
@@ -1637,9 +1643,17 @@ flowchart LR
 7. `perfDrilldownPanel` is a `StallReportPanel`-shaped tab, one per (run, CSV, instance opened
    on), with the HTML set once and every change of selection a `postMessage` of a new model, so
    the webview keeps which counters are ticked and which legend entries are hidden across a
-   change of compare instance. The pickers post `select` back; the panel holds the CSV's index in
-   its model builder, which is async: it reads the two instances' rows, then re-reduces, and a
-   build overtaken by a later pick is dropped. **The chart never waits for `asm/`:** the model
+   change of compare instance. A tab opened from a trace link is **pinned** (`pinned` rides on
+   every model message): its instance box is read-only, since the link named that instance,
+   and only "Compare with" searches. A tab opened from the tree can change both. The pickers
+   are search boxes: they post `search`, answered by `suggestions` (with the `seq` they sent,
+   so a stale answer is dropped), and `select` once a row or a typed id is picked. The panel
+   holds the CSV's index in a `DrilldownSource`, bound to that one file. A pick
+   `selectionRefusal` rejects is answered by `refused` and leaves the chart as it was.
+   Otherwise the build is async: it reads the two instances' rows, then re-reduces, and a
+   build overtaken by a later pick is dropped. So the page builds each `select` on the pair it
+   last asked for, not on the chart still shown, or a pick in one box would undo a pick in the
+   other that is still loading. **The chart never waits for `asm/`:** the model
    is posted at once with no assembly flags, and `{ type: "asm", asm: { primary, compare } }`
    follows when `perfAnalysis.asmHook` has answered whether the run holds a disassembly for
    each charted instance (no read for a chart opened from a trace link, see section 9). The page
@@ -1667,10 +1681,9 @@ flowchart LR
    `throughputGbps`
    (bytes over `GpuTime[ns]`, which is GB/s exactly), as upstream plots it; the webview derives
    nothing itself. A thinned instance gets a "drawn as N points" badge whose tooltip says what
-   the hover values then are. The compare picker offers the instances of the one CSV that was opened (cut,
-   on a long capture, as step 6 says),
+   the hover values then are. The pickers search the instances of the one CSV that was opened,
    so on a multi-device capture another device's instances are reached by clicking a kernel
-   of that device, not from the picker.
+   of that device, not from a picker.
 
 What went with the server, and why it was never coming back:
 

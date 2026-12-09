@@ -7,6 +7,10 @@ were updated to the current names, so a setting, command or file they mention is
 
 ## [Unreleased]
 
+### Changed
+- The metrics chart's instance pickers are search boxes (an id or part of a kernel name)
+  instead of lists. A chart opened from a trace link keeps its instance.
+
 ## [0.8.2] - 2026-12-09
 
 ### Changed
