@@ -7,6 +7,16 @@ were updated to the current names, so a setting, command or file they mention is
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-09
+
+### Changed
+- The README, which is also the extension's Marketplace page, shows the launcher, the embedded
+  timeline, the metrics comparison, the EU-stall report and the assembly view with a
+  screenshot each, and follows the layout of Intel's other VS Code extensions. The build, test
+  and release notes for contributors moved to `CONTRIBUTING.md`.
+- The overview deck has two more slides: two kernel instances compared side by side in the
+  metrics charts, and the assembly view beside its source.
+
 ## [0.8.1] - 2026-12-08
 
 ### Changed

@@ -27,6 +27,12 @@ If you touched `extension.ts`, the results tree, a webview panel or the `contrib
 of `package.json`, also run the integration suite. It downloads a VS Code build and needs a
 display (`xvfb-run -a npm run test:integration` on a headless Linux machine).
 
+To build an installable package:
+
+```sh
+npx vsce package
+```
+
 - Logic that needs a unit test goes in a module that does not import `vscode`
   (ARCHITECTURE.md section 5 explains why).
 - Every user-visible string in `package.json` is a `%key%` reference whose text lives in
@@ -35,6 +41,18 @@ display (`xvfb-run -a npm run test:integration` on a headless Linux machine).
   neighbours.
 - Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for any change a user
   would notice.
+
+## Releases
+
+The default branch follows development. Anything on it may be unfinished; only a tagged release
+has been through the project's release and security process.
+
+- A tag `vX.Y.Z` is a production release. The version in `package.json` matches the tag, and
+  [CHANGELOG.md](CHANGELOG.md) lists what changed in each one.
+- The project does not cut pre-releases today. If one is ever needed, it is tagged the same
+  way, then marked **pre-release** by hand on the GitHub release.
+
+Releases are listed on the [releases page](https://github.com/intel/vscode-vtune-lite/releases).
 
 ### License
 

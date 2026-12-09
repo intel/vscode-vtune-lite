@@ -112,7 +112,8 @@ media/
   stallReport/          stallReport.js + stallReport.css  (webview: vtuneLite.stallReport)
   welcome/              welcome.css                       (webview: vtuneLite.welcome)
   vendor/               GENERATED, gitignored: npm run vendor copies these from node_modules
-  icon.png              marketplace icon (package.json "icon") and the README logo, the official VTune logo as is
+  readme/               the README's screenshots, loaded from the repository: .vscodeignore keeps them out of the VSIX
+  icon.png              marketplace icon (package.json "icon"), the official VTune logo as is
   activity_bar_icon.svg the side bar's icon (package.json viewsContainers and views), the VTune logo in one color
 docs/
   ARCHITECTURE.md       this file

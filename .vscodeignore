@@ -6,6 +6,7 @@ out-test/**
 test/**
 src/**
 docs/**
+media/readme/**
 CLAUDE.md
 scripts/**
 **/*.map

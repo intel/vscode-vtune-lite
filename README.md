@@ -1,22 +1,89 @@
 # Intel® VTune™ Lite VScode Extension
 
-<img src="media/icon.png" alt="VTune Lite logo" width="128">
+#### [Repository](https://github.com/intel/vscode-vtune-lite) | [Issues](https://github.com/intel/vscode-vtune-lite/issues) | [Overview](docs/extension-overview.pdf) | [Changelog](CHANGELOG.md)
 
-## Introduction
+***
+This extension is a Visual Studio Code front end for VTune Lite (command `vtune-lite`), Intel's
+GPU/host profiler. It builds a `vtune-lite` command from a form and runs it in an integrated
+terminal, lets you pause, resume and stop the collection while the workload runs, and opens
+the results in the editor: timelines, hardware-metric charts and EU-stall reports.
 
-A VS Code front end for VTune Lite (command `vtune-lite`), Intel's GPU/host profiler.
+The extension does not profile anything itself. Launching a run needs a `vtune-lite`
+executable; viewing results needs only the result folder.
+***
 
-The extension has three scopes:
+## Build the command in a form
 
-1. **Results Viewer**: open a run's result folder in an activity-bar view, browse
-   its files (configuration, reports, traces, metrics), open each in its own tab,
-   render Chrome traces in an embedded Perfetto UI, merge multiple traces, drill
-   into hardware-metric links, and map EU stalls back to source/assembly for
-   `--stall-sampling` runs.
-2. **Launcher**: build a `vtune-lite` command from a schema-driven form and run it in
-   an integrated terminal, then open the results.
-3. **Live control**: pause, resume and stop the collection of a run that is still going,
-   so a long workload can be profiled over only the phase you care about.
+**VTune Lite: Launch VTune Lite** opens the launcher. The form is built from the options your
+`vtune-lite` reports, grouped by category, and a flag that conflicts with one you ticked is
+greyed out. The composed command updates live at the bottom, names the result directory the
+run will use, and can be copied. **Run** starts it in an integrated terminal, and the results
+open when the run ends.
+
+![The launcher form, with the composed vtune-lite command at the bottom](media/readme/launcher.png)
+
+## Browse a run and its timeline
+
+The **Results** view in the VTune Lite side bar lists a run's files: configuration, reports,
+traces and metrics. Each opens in its own tab. **VTune Lite: Open Result Folder** adds a run
+that was captured elsewhere. A Chrome trace renders in an embedded Perfetto UI, and
+**Merge Traces** puts several traces on one timeline. Trace bytes stay on your machine.
+
+![A trace in the embedded Perfetto UI, with a kernel slice selected](media/readme/perfetto.png)
+
+## Chart hardware metrics
+
+Selecting a kernel slice in the timeline shows a metrics link in its arguments. The link opens
+a Metrics tab for that kernel instance, read from the run's own `metrics_<N>.csv`. Counters
+are grouped into charts by what they measure, and **Counters** chooses what is drawn.
+
+**Compare with** adds a second instance of a kernel. For a `--metric-sampling` capture, drawn
+as lines, it gets a pane of its own beside the first: the two panes share the Y scale, and
+hovering one places the cursor at the same time in the other. **Overlay** draws both on one
+chart instead. A `--metric-query` capture, drawn as bars, always shows the two bar beside bar.
+
+![Two instances of a kernel compared side by side in the metrics charts](media/readme/metrics.png)
+
+## Find the instruction that stalled
+
+A `--stall-sampling` run lists the kernels it sampled under an **EU Stall** node. A kernel's
+report shows its disassembly and how often each instruction stalled. Clicking an instruction
+shows its stall breakdown and the instructions that produce the values it reads.
+
+![The EU-stall report of a kernel, with one instruction's stall breakdown](media/readme/stall-report.png)
+
+## Read a kernel's assembly beside its source
+
+**Open Assembly** on a kernel in the Results view, or the **Assembly** link in an EU-stall
+report or on a metrics chart, opens the kernel's whole disassembly in its own tab, beside the
+source it was compiled from. Rows and source lines share a colour per source line, selecting
+an instruction lights the instructions it reads from, hovering a register lights its other
+uses, and a source reference opens the editor at the line. A metrics chart has the link for a
+capture taken with `--capture-assembly`; a stall-sampling run writes the assembly anyway.
+
+![A kernel's disassembly beside the source it was compiled from](media/readme/assembly.png)
+
+## Controlling a run while it runs
+
+A launched run appears in the **Running** view at the top of the side bar, with its state, a
+stopwatch and its buttons, visible without hovering. It takes the welcome page's place while a
+capture is going. Clicking the run's name shows its terminal.
+
+| Button                      | What it runs                      | What it does                                                                                                                                                                                                                                                              |
+| --------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Pause Collection**  | `vtune-lite --pause <session>`  | Collection stops; the workload runs on.                                                                                                                                                                                                                                   |
+| **Resume Collection** | `vtune-lite --resume <session>` | Collection starts again, as often as you like.                                                                                                                                                                                                                            |
+| **Stop Collection**   | `vtune-lite --stop <session>`   | The session is over and the results open as soon as they appear. vtune-lite does the writing after the command returns, so the folder is watched until it stops changing rather than opened straight away. The workload is left running, so the row stays until it exits. |
+| **Kill**              | nothing, it closes the terminal   | Ends the workload. Replaces the three buttons above once collection has stopped, and asks first unless the stop saw the results finish appearing, since closing the terminal mid-write would cut them short.                                                              |
+
+To capture one phase of a long workload, tick **--start-paused** in the launcher: the run
+collects nothing until you press Resume.
+
+The buttons act on a `--session` name the extension gives each run. What decides whether one is
+added, and why a session overrides your application's own `__itt_resume()`, are in the
+`vtuneLite.session.enabled` description that VS Code shows beside the setting; the naming rules and
+the rest of the mechanics are in `docs/ARCHITECTURE.md` section 6. With no session a run behaves
+exactly as it did before this feature and no row appears.
 
 ## Status
 
@@ -57,28 +124,6 @@ yet verified on real hardware, and settings may still change before 1.0. See
 | `vtuneLite.docker.resultMount`          | _(empty)_         | `host:container` bind mount runs are written under.                                                                                       |
 | `vtuneLite.docker.setupCommand`         | _(empty)_         | Shell command run inside the container before vtune-lite.                                                                                   |
 
-## Controlling a run while it runs
-
-A launched run appears in the **Running** view at the top of the side bar, with its state, a
-stopwatch and its buttons, visible without hovering. It takes the welcome page's place while a
-capture is going. Clicking the run's name shows its terminal.
-
-| Button                      | What it runs                      | What it does                                                                                                                                                                                                                                                              |
-| --------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Pause Collection**  | `vtune-lite --pause <session>`  | Collection stops; the workload runs on.                                                                                                                                                                                                                                   |
-| **Resume Collection** | `vtune-lite --resume <session>` | Collection starts again, as often as you like.                                                                                                                                                                                                                            |
-| **Stop Collection**   | `vtune-lite --stop <session>`   | The session is over and the results open as soon as they appear. vtune-lite does the writing after the command returns, so the folder is watched until it stops changing rather than opened straight away. The workload is left running, so the row stays until it exits. |
-| **Kill**              | nothing, it closes the terminal   | Ends the workload. Replaces the three buttons above once collection has stopped, and asks first unless the stop saw the results finish appearing, since closing the terminal mid-write would cut them short.                                                              |
-
-To capture one phase of a long workload, tick **--start-paused** in the launcher: the run
-collects nothing until you press Resume.
-
-The buttons act on a `--session` name the extension gives each run. What decides whether one is
-added, and why a session overrides your application's own `__itt_resume()`, are in the
-`vtuneLite.session.enabled` description that VS Code shows beside the setting; the naming rules and
-the rest of the mechanics are in `docs/ARCHITECTURE.md` section 6. With no session a run behaves
-exactly as it did before this feature and no row appears.
-
 ## When a run goes wrong
 
 On Linux, a run writes everything it printed to `vtune-lite-console.log`, under **Logs** on the
@@ -94,47 +139,34 @@ the run printed.
 - [Overview deck](docs/extension-overview.pdf): a
   feature walkthrough with screenshots (launcher, the device and metric-group listings,
   live session control, results viewer, embedded Perfetto, multi-device merge, metrics
-  drilldown).
-- [Perfetto in a VS Code Webview](docs/architecture/perfetto-webview-mechanism.pdf) —
+  drilldown and comparison, EU-stall analysis, assembly view).
+- [Perfetto in a VS Code Webview](docs/architecture/perfetto-webview-mechanism.pdf):
   a diagrammed design note on how the extension embeds Perfetto: local trace streaming
   (never uploaded), reverse-proxy link interception, and the large-trace path.
 - [Architecture](docs/ARCHITECTURE.md): a code map for contributors. What each module in
   `src/` is for, the pure-vs-`vscode` layering the tests rely on, the five data flows
   (launch, discovery, Perfetto, EU-stall report, metrics drilldown), and recipes for adding
   a setting, a command or a parser.
-- [Contributing](CONTRIBUTING.md): how to send a change, the checks it must pass, and the
-  sign-off every commit needs.
+- [Contributing](CONTRIBUTING.md): how to send a change, the checks it must pass, how
+  releases are made, and the sign-off every commit needs.
 
-## Building
+## Contributing
+
+Install Visual Studio Code (1.93.0 or later) and `node` with `npm`, then open this project in
+VS Code:
 
 ```sh
 npm install
-npm run lint
-npx vsce package
+code .
 ```
 
-## Testing
-
-```sh
-npm run test:unit          # plain node --test, no VS Code needed
-npm run test:integration   # runs the extension in a VS Code Extension Development Host
-```
-
-`test:integration` downloads a VS Code build into `.vscode-test/` and needs a display; headless,
-run it as `xvfb-run -a npm run test:integration`.
-
-## Releases
-
-The default branch follows development. Anything on it may be unfinished; only a tagged release
-has been through the project's release and security process.
-
-- A tag `vX.Y.Z` is a production release. The version in `package.json` matches the tag, and
-  [CHANGELOG.md](CHANGELOG.md) lists what changed in each one.
-- The project does not cut pre-releases today. If one is ever needed, it is tagged the same
-  way, then marked **pre-release** by hand on the GitHub release.
-
-Releases are listed on the [releases page](https://github.com/intel/vscode-vtune-lite/releases).
+Press F5 to run the extension in the Extension Development Host. The checks a change must
+pass, the tests, how a pull request lands and how releases are made are in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE) and [third-party-programs-vscode-vtune-lite.txt](third-party-programs-vscode-vtune-lite.txt).
+This extension is released under the MIT License. See [LICENSE](LICENSE) and
+[third-party-programs-vscode-vtune-lite.txt](third-party-programs-vscode-vtune-lite.txt).
+
+*Other names and brands may be claimed as the property of others.
