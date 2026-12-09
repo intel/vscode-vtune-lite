@@ -30,7 +30,7 @@ import {
   counterColumns,
   findInstance
 } from "./perfMetricsCsv";
-import { bareKernelName } from "./stallCsv";
+import { bareKernelName, shortKernelName } from "./stallCsv";
 
 export type XAxisKind = "time" | "reportId" | "subDevice" | "sample";
 
@@ -86,17 +86,19 @@ export interface PerfDrilldownModel {
   bars: boolean;
   primary: InstanceSeries;
   compare?: InstanceSeries;
-  /** The instances the pickers offer, in file order: every one, up to {@link MAX_CANDIDATES}. */
-  candidates: Candidate[];
-  /** Instances in the CSV; more than `candidates.length` when the list was cut. */
-  candidateTotal: number;
+  /** Instances in the CSV. The pickers search them ({@link searchInstances}) rather than list them. */
+  instanceCount: number;
 }
 
+/** One row of a picker's suggestion list. */
 export interface Candidate {
   globalInstanceId: number;
   kernel: string;
   device: number;
   samples: number;
+  /** Which instance of its kernel this is, from 1, and how many it has. Shown as "5th of 625". */
+  nth: number;
+  nthOf: number;
 }
 
 export interface BuildOptions {
@@ -131,7 +133,7 @@ export function buildPerfDrilldownModel(csv: PerfCsv, options: BuildOptions): Pe
     groups: groupCounters(counters),
     bars: isBars(primary.instance),
     primary: seriesFor(primary.device, primary.instance, counters, xAxis),
-    ...pickerCandidates(csv, primary.instance, options.compare)
+    instanceCount: csv.devices.reduce((n, d) => n + d.instances.length, 0)
   };
   if (options.compare !== undefined && options.compare !== options.instance) {
     const other = findInstance(csv, options.compare);
@@ -145,47 +147,141 @@ export function buildPerfDrilldownModel(csv: PerfCsv, options: BuildOptions): Pe
 }
 
 /**
- * Most instances the pickers list. The model is posted whole on every pick and each entry is
- * an option element twice over, so a long capture's every instance (135 thousand in the
- * 837 MB capture of a vLLM serve, 40 MB of JSON) would stall the webview on every change.
+ * Most suggestions one search returns. The search itself reads every instance whatever this is
+ * (about 8 ms for 135 thousand), so this only bounds what is posted and drawn per keystroke:
+ * about 40 KB at 100 rows of 300-character names. Past that, typing finds a row faster than
+ * scrolling does.
  */
-export const MAX_CANDIDATES = 1000;
+export const MAX_MATCHES = 100;
+
+export interface InstanceSearch {
+  matches: Candidate[];
+  /** Every match, more than `matches.length` when the list was cut. */
+  total: number;
+  /** True for an empty query: `matches` are the charted kernel's instances nearest the charted one. */
+  nearby: boolean;
+  /**
+   * True for an empty query when the charted kernel has no other instance, e.g. a kernel run
+   * once. `matches` are then the CSV's first instances, so the list holds something to pick.
+   */
+  fallback?: boolean;
+  /** With `nearby` or `fallback`: the charted kernel's name, shortened, for the list's footer. "GEMM". */
+  kernel?: string;
+}
+
+/** A CSV's instances in file order, with what a search compares. Built once per index. */
+interface SearchEntry {
+  entry: Candidate;
+  bare: string;
+  lower: string;
+  idText: string;
+}
+
+const searchIndexes = new WeakMap<PerfCsv, SearchEntry[]>();
+
+function searchIndex(csv: PerfCsv): SearchEntry[] {
+  const cached = searchIndexes.get(csv);
+  if (cached) {
+    return cached;
+  }
+  // Names repeat thousands of times, so each distinct one is shortened and lower-cased once.
+  const names = new Map<string, { bare: string; lower: string }>();
+  // Instances seen so far per kernel, so each row knows it is, say, the 5th.
+  const counts = new Map<string, number>();
+  const index: SearchEntry[] = csv.devices.flatMap((d) =>
+    d.instances.map((instance) => {
+      let name = names.get(instance.kernel);
+      if (!name) {
+        name = { bare: bareKernelName(instance.kernel), lower: instance.kernel.toLowerCase() };
+        names.set(instance.kernel, name);
+      }
+      const nth = (counts.get(name.bare) ?? 0) + 1;
+      counts.set(name.bare, nth);
+      const entry: Candidate = {
+        globalInstanceId: instance.globalInstanceId,
+        kernel: instance.kernel,
+        device: d.device,
+        samples: instance.samples,
+        nth,
+        nthOf: 0
+      };
+      return { entry, ...name, idText: String(instance.globalInstanceId) };
+    })
+  );
+  // A kernel's total ("of 625") is known only once every instance was counted.
+  for (const x of index) {
+    x.entry.nthOf = counts.get(x.bare) ?? 0;
+  }
+  searchIndexes.set(csv, index);
+  return index;
+}
 
 /**
- * What the pickers offer: every instance when there are few enough; else the primary's
- * kernel's instances (undecorated name, so another launch shape of it too) nearest the primary
- * in file order, the compare instance always among them, so the comparison a long capture is
- * opened for, one call of a kernel against another, stays one pick away.
+ * The instances a picker's text matches, for its suggestion list. A leading "#" is ignored.
+ * - nothing typed: the instances of `around`'s kernel nearest it, the usual thing to compare with
+ * - digits: ids starting with them, shortest first. "12" gives #12, #120 to #129, #1200, ...
+ * - anything else: kernel names containing it, any case, in file order. "gemm" finds every GEMM.
+ * Another launch shape of a kernel counts as the same kernel, as {@link bareKernelName} decides.
+ *
+ * `othersOnly` is for the compare box: `around` is left out of every list and count, since an
+ * instance is not compared with itself. When that leaves its kernel with nothing (a kernel run
+ * once), nothing typed lists the CSV's first instances instead, so the list is never empty.
  */
-export function pickerCandidates(
+export function searchInstances(
   csv: PerfCsv,
-  primary: PerfInstance,
-  compare: number | undefined
-): { candidates: Candidate[]; candidateTotal: number } {
-  const all = csv.devices
-    .flatMap((d) => d.instances.map((i) => ({ instance: i, device: d.device })))
-    .map(({ instance: i, device }, order) => ({
-      instance: i,
-      order,
-      entry: { globalInstanceId: i.globalInstanceId, kernel: i.kernel, device, samples: i.samples }
-    }));
-  if (all.length <= MAX_CANDIDATES) {
-    return { candidates: all.map((a) => a.entry), candidateTotal: all.length };
+  query: string,
+  around: number,
+  othersOnly = false,
+  limit = MAX_MATCHES
+): InstanceSearch {
+  const all = searchIndex(csv);
+  const here = all.find((x) => x.entry.globalInstanceId === around);
+  const index = othersOnly && here ? all.filter((x) => x !== here) : all;
+  const first = (hits: SearchEntry[]): Candidate[] => hits.slice(0, limit).map((x) => x.entry);
+  const q = query.trim().replace(/^#/, "").trim().toLowerCase();
+  if (q === "") {
+    if (!here) {
+      return { matches: first(index), total: index.length, nearby: false };
+    }
+    const kernel = shortKernelName(here.bare);
+    const same = all.filter((x) => x.bare === here.bare);
+    // A kernel run once has nothing nearby, and a list of just the charted row is no help.
+    if (same.length === 1) {
+      return { matches: first(index), total: index.length, nearby: false, fallback: true, kernel };
+    }
+    const at = same.indexOf(here);
+    if (othersOnly) {
+      same.splice(at, 1);
+    }
+    // A window centred on `around`, slid back inside the list at either end.
+    const from = Math.max(0, Math.min(at - Math.floor(limit / 2), same.length - limit));
+    return { matches: same.slice(from, from + limit).map((x) => x.entry), total: same.length, nearby: true, kernel };
   }
-  const wanted = bareKernelName(primary.kernel);
-  const same = all.filter((a) => a.instance === primary || bareKernelName(a.instance.kernel) === wanted);
-  const at = same.findIndex((a) => a.instance === primary);
-  // A window of the list centred on the primary, slid back inside the list at either end.
-  const from = Math.max(0, Math.min(at - Math.floor(MAX_CANDIDATES / 2), same.length - MAX_CANDIDATES));
-  const kept = same.slice(from, from + MAX_CANDIDATES);
-  if (compare !== undefined && !kept.some((a) => a.entry.globalInstanceId === compare)) {
-    const extra = all.find((a) => a.entry.globalInstanceId === compare);
-    if (extra) {
-      kept.push(extra);
-      kept.sort((a, b) => a.order - b.order);
+  let hits: SearchEntry[];
+  if (/^\d+$/.test(q)) {
+    hits = index.filter((x) => x.idText.startsWith(q));
+    hits.sort((a, b) => a.idText.length - b.idText.length || a.entry.globalInstanceId - b.entry.globalInstanceId);
+  } else {
+    hits = index.filter((x) => x.lower.includes(q));
+  }
+  return { matches: first(hits), total: hits.length, nearby: false };
+}
+
+/**
+ * Why a picked pair cannot be charted, or undefined when it can. An id can be typed, so it may
+ * not exist. For example, 99999 in a capture of 5000 instances gives
+ * "No kernel instance 99999 in metrics_0.csv."
+ */
+export function selectionRefusal(csv: PerfCsv, primary: number, compare: number | undefined, csvName: string): string | undefined {
+  for (const id of compare === undefined ? [primary] : [primary, compare]) {
+    if (!findInstance(csv, id)) {
+      return `No kernel instance ${id} in ${csvName}.`;
     }
   }
-  return { candidates: kept.map((a) => a.entry), candidateTotal: all.length };
+  if (compare === primary) {
+    return `Instance ${primary} is the one already charted. Pick another to compare with.`;
+  }
+  return undefined;
 }
 
 /** Most series one chart holds before it is split further (upstream `MAX_METRICS_PER_GROUP`). */

@@ -5,17 +5,21 @@
  */
 
 import * as vscode from "vscode";
-import { InstanceSeries, PerfDrilldownModel, isModelError } from "./perfDrilldown";
+import { InstanceSearch, InstanceSeries, PerfDrilldownModel, isModelError } from "./perfDrilldown";
 import { bareKernelName, shortKernelName } from "./stallCsv";
 import { detach, escapeAttr, escapeHtml, getNonce } from "./util";
 import { noteRendered } from "./webviewAck";
 
 /** What the webview asks of the panel. */
 interface DrilldownMessage {
-  type: "ready" | "rendered" | "select" | "openCsv" | "openAsm";
+  type: "ready" | "rendered" | "select" | "search" | "openCsv" | "openAsm";
   /** `select`: the instance to chart, and the one to overlay (null clears it). */
   primary?: number;
   compare?: number | null;
+  /** `search`: what was typed in which picker. `seq` comes back so a stale answer is dropped. */
+  query?: string;
+  field?: string;
+  seq?: number;
   /** `openAsm`: which of the two charted instances. The panel knows which kernel that is. */
   which?: "primary" | "compare";
   /** `rendered`: the host message the webview just handled. */
@@ -49,19 +53,39 @@ const NO_ASM: AsmFlags = { primary: false, compare: false };
  */
 export type ModelBuilder = (primary: number, compare: number | undefined) => Promise<PerfDrilldownModel | { error: string }>;
 
+/** What the panel asks of the CSV behind it: all three are bound to that one file. */
+export interface DrilldownSource {
+  build: ModelBuilder;
+  /**
+   * The suggestions for what was typed in a picker. `around` is the charted instance (or the
+   * one a pick is loading), and `othersOnly` (the compare box) leaves it out.
+   */
+  search(query: string, around: number, othersOnly: boolean): InstanceSearch;
+  /** Why a pick cannot be charted (a typed id that is not in the CSV), or undefined. */
+  refusal(primary: number, compare: number | undefined): string | undefined;
+}
+
+/** Longest query searched. A kernel name is rarely longer, and nothing is gained past it. */
+const MAX_QUERY = 500;
+
 /**
  * A webview tab charting ONE kernel instance's metric counters from a perf capture
  * (`-k`/`-q`), opened from the kernel's per-kernel link in Perfetto or from the CSV in the
  * results tree. It replaces the `analyzeperfmetrics.py --http` server: the CSV is read in
  * the extension host, `perfDrilldown.ts` reduces it to a {@link PerfDrilldownModel}, and
  * `media/perfDrilldown/` renders that model as one SVG chart per unit group, with a
- * unit-sorted counter picker and a compare-instance picker. No
+ * unit-sorted counter picker and two instance pickers. No
  * process, no port. When the run holds the kernel's disassembly (`--capture-assembly`), the
  * header's "Assembly" link and a compared pane's title open it in the assembly view.
  *
  * The HTML is set once; every change of selection is a `postMessage` of a new model,
  * so the webview keeps its own state (which counters are ticked) across it. One tab per
  * (run, CSV, instance the tab was opened on), so two kernels can be split side by side.
+ *
+ * The instance pickers are search boxes, not lists: a capture can hold thousands of instances.
+ * Each keystroke posts `search`, answered from the CSV's index in memory. A tab
+ * opened from a trace link is `pinned`: it keeps the link's instance, and only "Compare with"
+ * is a picker. A tab opened from the tree can change both.
  */
 export class PerfDrilldownPanel {
   private static readonly panels = new Map<string, PerfDrilldownPanel>();
@@ -112,13 +136,17 @@ export class PerfDrilldownPanel {
   private readonly panel: vscode.WebviewPanel;
   private readonly disposables: vscode.Disposable[] = [];
   private model: PerfDrilldownModel | undefined;
-  private build: ModelBuilder | undefined;
+  private source: DrilldownSource | undefined;
   private csvPath: string | undefined;
   private asm: AsmHook | undefined;
   private asmFlags: AsmFlags = NO_ASM;
+  /** Opened from a trace link: the instance box is fixed, see the class comment. */
+  private pinned = false;
   private webviewReady = false;
   /** Bumped by every new result, so a build that finishes after a later pick is dropped. */
   private generation = 0;
+  /** The primary of a pick still loading. Searches go around it, not the chart it replaces. */
+  private loadingPrimary: number | undefined;
 
   private constructor(
     private readonly context: vscode.ExtensionContext,
@@ -147,13 +175,15 @@ export class PerfDrilldownPanel {
   }
 
   /**
-   * Chart `model`; `build` answers the pickers, `csvPath` the "Open CSV" link, `asm` the
-   * "Assembly" one (absent when the run holds no disassembly).
+   * Chart `model`; `source` answers the pickers, `csvPath` the "Open CSV" link, `asm` the
+   * "Assembly" one (absent when the run holds no disassembly). `pinned` for a trace link.
    */
-  setResult(model: PerfDrilldownModel, build: ModelBuilder, csvPath: string, asm?: AsmHook): void {
+  setResult(model: PerfDrilldownModel, source: DrilldownSource, csvPath: string, pinned: boolean, asm?: AsmHook): void {
     const generation = ++this.generation;
-    this.build = build;
+    this.loadingPrimary = undefined;
+    this.source = source;
     this.csvPath = csvPath;
+    this.pinned = pinned;
     this.asm = asm;
     detach(this.show(model, generation), this.output);
   }
@@ -167,7 +197,7 @@ export class PerfDrilldownPanel {
     this.model = model;
     this.asmFlags = NO_ASM;
     this.panel.title = panelTitle(model);
-    await this.post({ type: "model", model, csvPath: this.csvPath, asm: NO_ASM });
+    await this.post({ type: "model", model, csvPath: this.csvPath, asm: NO_ASM, pinned: this.pinned });
     if (!this.asm) {
       return;
     }
@@ -205,15 +235,28 @@ export class PerfDrilldownPanel {
         // The script loaded after the first setResult, or the webview was restored: replay.
         this.webviewReady = true;
         if (this.model && this.csvPath) {
-          detach(this.post({ type: "model", model: this.model, csvPath: this.csvPath, asm: this.asmFlags }), this.output);
+          detach(
+            this.post({ type: "model", model: this.model, csvPath: this.csvPath, asm: this.asmFlags, pinned: this.pinned }),
+            this.output
+          );
         }
         break;
       case "select": {
-        if (!this.build || typeof m.primary !== "number") {
+        if (!this.source || typeof m.primary !== "number") {
           return;
         }
         const compare = typeof m.compare === "number" ? m.compare : undefined;
         detach(this.select(m.primary, compare), this.output);
+        break;
+      }
+      case "search": {
+        if (!this.source || !this.model || typeof m.query !== "string") {
+          return;
+        }
+        const field = m.field === "compare" ? "compare" : "primary";
+        const around = this.loadingPrimary ?? this.model.primary.globalInstanceId;
+        const found = this.source.search(m.query.slice(0, MAX_QUERY), around, field === "compare");
+        detach(this.post({ type: "suggestions", field, seq: m.seq, query: m.query, ...found }), this.output);
         break;
       }
       case "openCsv":
@@ -236,15 +279,23 @@ export class PerfDrilldownPanel {
 
   /** Answer a picker: the build reads the instances' rows from disk, so it may be overtaken. */
   private async select(primary: number, compare: number | undefined): Promise<void> {
-    const build = this.build;
-    if (!build) {
+    const source = this.source;
+    if (!source) {
+      return;
+    }
+    // A typed id that is not in the CSV keeps the current chart and says why under the pickers.
+    const refusal = source.refusal(primary, compare);
+    if (refusal) {
+      detach(this.post({ type: "refused", text: refusal }), this.output);
       return;
     }
     const generation = ++this.generation;
-    const next = await build(primary, compare);
+    this.loadingPrimary = primary;
+    const next = await source.build(primary, compare);
     if (generation !== this.generation) {
       return;
     }
+    this.loadingPrimary = undefined;
     if (isModelError(next)) {
       detach(this.post({ type: "message", text: next.error }), this.output);
     } else {
@@ -290,8 +341,20 @@ export class PerfDrilldownPanel {
     <a id="open-csv" href="#" title="${escapeAttr("Open the metrics CSV this chart was read from")}">Open CSV</a>
   </header>
   <section class="controls">
-    <label class="control"><span>Kernel instance</span><vscode-single-select id="primary" combobox></vscode-single-select></label>
-    <label class="control"><span>Compare with</span><vscode-single-select id="compare" combobox></vscode-single-select></label>
+    <div class="control picker">
+      <span>Kernel instance</span>
+      <vscode-textfield id="primary" label="Kernel instance" title="${escapeAttr("Type an instance id or part of a kernel name, then pick from the list")}">
+        <vscode-icon id="primary-clear" slot="content-after" name="close" action-icon label="Clear the box" title="Clear the box to search for another instance" class="hidden"></vscode-icon>
+      </vscode-textfield>
+      <div id="primary-list" class="suggest hidden" role="listbox" aria-label="Kernel instances"></div>
+    </div>
+    <div class="control picker">
+      <span>Compare with</span>
+      <vscode-textfield id="compare" label="Compare with" placeholder="Search by id or kernel name" title="${escapeAttr("Type an instance id or part of a kernel name, then pick from the list")}">
+        <vscode-icon id="compare-clear" slot="content-after" name="close" action-icon label="No comparison" title="No comparison" class="hidden"></vscode-icon>
+      </vscode-textfield>
+      <div id="compare-list" class="suggest hidden" role="listbox" aria-label="Instances to compare with"></div>
+    </div>
     <label class="control grow"><span>Counters</span><vscode-multi-select id="counters"></vscode-multi-select></label>
     <span class="control-buttons">
       <vscode-button id="all" secondary>All</vscode-button>
@@ -301,7 +364,7 @@ export class PerfDrilldownPanel {
       <vscode-checkbox id="overlay" label="Overlay"></vscode-checkbox>
     </span>
   </section>
-  <p id="candidates-note" class="candidates-note hidden"></p>
+  <p id="picker-note" class="picker-note hidden"></p>
   <p id="message" class="message hidden"></p>
   <div id="chart" class="charts"></div>
   <script nonce="${nonce}" src="${media("perfDrilldown", "chart.js")}"></script>
