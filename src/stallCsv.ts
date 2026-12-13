@@ -21,7 +21,17 @@
  * The kernel is named only in the identity line; its pid and kernel id name its `.asm`
  * (see `kernelAsm.ts`) and tell two kernels of one name apart. A kernel with no samples
  * has no block.
+ *
+ * A split report (vtune-lite after the metrics/kernel info split) is one flat table instead, its
+ * header `Pid, KernelId, Source, Offset, Instruction, ...` and every row leading with its kernel.
+ * The kernel's name is then in `kernelinfo_<N>.csv` beside it (`kernelInfoCsv.ts`), joined on
+ * (Pid, KernelId). {@link parseStallCsv} reads both shapes into the same blocks, with one
+ * difference on purpose: a kernel listed only in the kernel info file is an empty block, since
+ * that is how the callers of a shared function (sampled under its own pseudo-kernel) show up.
  */
+
+import { splitCsvLine } from "./csvLine";
+import { kernelInfoKey, unknownKernelName, type KernelNames } from "./kernelInfoCsv";
 
 /**
  * Opens a block, compared with case and spaces folded away ({@link isBlockHeader}). vtune-lite
@@ -252,45 +262,7 @@ export interface StallTable {
   blocks: StallBlock[];
 }
 
-/**
- * Split one CSV line into unquoted fields, honouring `"` and the `""` escape: instruction
- * text is full of commas. Unquoted cells are trimmed.
- */
-export function splitCsvLine(line: string): string[] {
-  const fields: string[] = [];
-  let field = "";
-  let quoted = false;
-  let wasQuoted = false;
-  const push = (): void => {
-    fields.push(wasQuoted ? field : field.trim());
-    field = "";
-    wasQuoted = false;
-  };
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (quoted) {
-      if (c === "\"") {
-        if (line[i + 1] === "\"") {
-          field += "\"";
-          i++;
-        } else {
-          quoted = false;
-        }
-      } else {
-        field += c;
-      }
-    } else if (c === "\"") {
-      quoted = true;
-      wasQuoted = true;
-    } else if (c === ",") {
-      push();
-    } else {
-      field += c;
-    }
-  }
-  push();
-  return fields;
-}
+export { splitCsvLine };
 
 /** Strip one layer of surrounding double quotes, if present. */
 function unquote(s: string): string {
@@ -317,7 +289,17 @@ function contentLines(text: string): string[] {
  */
 export function isSupportedHeader(head: string): boolean {
   const first = contentLines(head)[0];
-  return first !== undefined && isBlockHeader(first);
+  return first !== undefined && (isBlockHeader(first) || isSplitHeader(first));
+}
+
+/**
+ * Whether `line` is a split report's header: `Pid, KernelId, Source, ...`. The two identity
+ * columns lead and the fixed columns follow by name, so it matches neither a block header
+ * (`Kernel,Pid,KernelId`) nor a perf CSV's.
+ */
+function isSplitHeader(line: string): boolean {
+  const fields = splitCsvLine(line).map((f) => f.replace(/\s+/g, "").toLowerCase());
+  return fields.length > 2 && fields[0] === "pid" && fields[1] === "kernelid" && fields.includes("source");
 }
 
 /**
@@ -325,12 +307,15 @@ export function isSupportedHeader(head: string): boolean {
  * are located by name within each block, so an upstream reorder cannot shift the parse.
  * Short rows are skipped, so a partial capture still renders.
  */
-export function parseStallCsv(text: string): StallTable {
+export function parseStallCsv(text: string, kernels?: KernelNames): StallTable {
   const empty: StallTable = { types: [], rows: [], blocks: [] };
   if (!isSupportedHeader(text)) {
     return empty;
   }
   const lines = contentLines(text);
+  if (isSplitHeader(lines[0])) {
+    return parseSplitStall(lines, kernels);
+  }
   const blocks: StallBlock[] = [];
   const typeKeys = new Set<string>();
   let i = 0;
@@ -380,13 +365,60 @@ export function parseStallCsv(text: string): StallTable {
     blocks.push(block);
   }
 
-  // Report types in the canonical slot order, then any unknown ones, so the
-  // legend and per-row breakdown are stable across runs.
+  return tableOf(blocks, typeKeys);
+}
+
+/** Types in the canonical slot order, then any unknown ones, so the legend and per-row breakdown are stable across runs. */
+function tableOf(blocks: StallBlock[], typeKeys: Set<string>): StallTable {
   const types = [
     ...STALL_TYPES.filter((t) => typeKeys.has(t.key)),
     ...[...typeKeys].filter((k) => !STALL_TYPES_BY_KEY.has(k)).map(stallTypeFor)
   ];
   return { types, rows: blocks.flatMap((b) => b.rows), blocks };
+}
+
+/**
+ * A split report: one header, every row `Pid, KernelId, ...`. Rows are grouped into one block per
+ * (pid, kernel id) in order of first appearance, which is the block the old shape wrote, and the
+ * name comes from `kernels` (the kernel info file's rows, keyed by {@link kernelInfoKey}). A
+ * kernel the file does not list is named by its id, so a missing or short kernel info file loses
+ * a name, never the samples.
+ */
+function parseSplitStall(lines: string[], kernels: KernelNames | undefined): StallTable {
+  const header = splitCsvLine(lines[0]);
+  const columns = resolveColumns(header);
+  if (columns.source < 0 || columns.offset < 0 || columns.instruction < 0) {
+    return { types: [], rows: [], blocks: [] };
+  }
+  const byKernel = new Map<string, StallBlock>();
+  for (const line of lines.slice(1)) {
+    const fields = splitCsvLine(line);
+    const pid = Number(fields[0]);
+    const kernelId = Number(fields[1]);
+    if (fields.length < header.length || !Number.isInteger(pid) || !Number.isInteger(kernelId)) {
+      continue; // a truncated last line, or the header repeated
+    }
+    const key = kernelInfoKey(pid, kernelId);
+    let block = byKernel.get(key);
+    if (!block) {
+      block = { kernel: bareKernelName(kernels?.get(key) ?? unknownKernelName(key)), pid, kernelId, rows: [] };
+      byKernel.set(key, block);
+    }
+    const row = parseRow(fields, header.length, columns, block);
+    if (row) {
+      block.rows.push(row);
+    }
+  }
+  // A kernel the kernel info file lists but no row samples still gets an empty block, as the
+  // old shape wrote one: a caller whose samples all land in the shared-function pseudo-kernel
+  // has none of its own, and runStallAnalysis finds those shared samples through this block.
+  for (const [key, name] of kernels ?? []) {
+    const [pid, kernelId] = key.split(",").map(Number);
+    if (!byKernel.has(key) && Number.isInteger(pid) && Number.isInteger(kernelId)) {
+      byKernel.set(key, { kernel: bareKernelName(name), pid, kernelId, rows: [] });
+    }
+  }
+  return tableOf([...byKernel.values()], new Set(columns.typeKeys));
 }
 
 /** Where a block's column header put each field the reader wants. */

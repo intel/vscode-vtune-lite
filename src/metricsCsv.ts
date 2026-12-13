@@ -63,7 +63,8 @@ export function classifyMetricsRun(profilerArgs: string[] | undefined): MetricsC
 
 /**
  * What kind of metrics CSV `head` (the start of the file) opens: a perf CSV's
- * `Kernel, GlobalInstanceId` or a stall CSV's `Kernel,Pid,KernelId` block header. Undefined for
+ * `Kernel, GlobalInstanceId` (or, split, `GlobalInstanceId, KernelInfoId`) or a stall CSV's
+ * `Kernel,Pid,KernelId` block header (or, split, `Pid, KernelId, Source, ...`). Undefined for
  * neither (empty, truncated, or some other CSV). The file says what it is, so this needs no
  * run_config.json: a folder holding two captures has two configs, and the flags of one would
  * decide for the other's CSV.

@@ -22,6 +22,7 @@ import { NAMES_FILE } from "./experimentNames";
 import { hasMixedTraceFormats, isTraceFileName } from "./traceFormat";
 import { readMetricsCsvKind } from "./metricsCsv";
 import { KernelTiming, formatTimingValue, parseDeviceTiming } from "./deviceTiming";
+import { isKernelInfoFile, kernelsOfDevice, readKernelInfoSync } from "./kernelInfoCsv";
 import { bareKernelName, parseStallCsv, rowTotal, shortKernelName, StallKernelId, kernelIdentity, sameKernel } from "./stallCsv";
 import { isSharedHost } from "./kernelAsm";
 
@@ -415,13 +416,13 @@ export class ResultsTreeProvider implements vscode.TreeDataProvider<ResultNode> 
     }
     const perKernel = new Map<string, KernelSummary>();
     for (const csvPath of this.stallGroups.get(key)?.csvs ?? []) {
+      const device = metricsCsvIndex(csvPath) ?? 0;
       let table;
       try {
-        table = parseStallCsv(fs.readFileSync(csvPath, "utf8"));
+        table = parseStallCsv(fs.readFileSync(csvPath, "utf8"), kernelsOfDevice(readKernelInfoSync(csvPath), device));
       } catch {
         continue;
       }
-      const device = metricsCsvIndex(csvPath) ?? 0;
       for (const row of table.rows) {
         // The device is part of the identity: another device's kernel of the same pid and
         // kernel id is another kernel, with its own listing.
@@ -589,7 +590,7 @@ function isEmptyFile(file: string): boolean {
 /**
  * Whether the tree shows `file` at all. Restricted to what vtune-lite writes, the
  * same set the old grouped tree surfaced: run_config.json, `*.txt` reports, trace
- * files, `metrics/*.csv`, and the console log. Anything else (disassembly, binaries,
+ * files, `metrics/*.csv` (not `kernelinfo_<N>.csv`, which is read through its metrics file), and the console log. Anything else (disassembly, binaries,
  * stray files), the extension's own names file, and empty files are omitted.
  */
 function isShownFile(fsPath: string): boolean {
@@ -603,7 +604,7 @@ function isShownFile(fsPath: string): boolean {
   if (base.endsWith(".txt") || isTraceFileName(base)) {
     return true;
   }
-  return base.endsWith(".csv") && path.basename(path.dirname(fsPath)) === "metrics";
+  return base.endsWith(".csv") && !isKernelInfoFile(fsPath) && path.basename(path.dirname(fsPath)) === "metrics";
 }
 
 /** True when `dir` holds a shown file somewhere in its subtree. */

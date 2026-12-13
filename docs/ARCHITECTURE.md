@@ -43,7 +43,7 @@ So almost every module sits on one of three boundaries:
 | Boundary | What crosses it | Owned by |
 | --- | --- | --- |
 | The vtune-lite install | the binary and its `--print-options-schema`, for launching only | `paths.ts`, `flagSchema.ts`, `execContext.ts` |
-| The result directory on disk | `run_config.json`, `*.txt` reports, `chrome_trace.{json,pftrace}`, `metrics/metrics_<N>.csv`, `asm/*.asm` | `runDiscovery.ts`, `stallCsv.ts`, `perfMetricsCsv.ts`, `kernelAsm.ts`, `deviceTiming.ts`, `metricsCsv.ts`, `traceFormat.ts` |
+| The result directory on disk | `run_config.json`, `*.txt` reports, `chrome_trace.{json,pftrace}`, `metrics/metrics_<N>.csv` with its `metrics/kernelinfo_<N>.csv`, `asm/*.asm` | `runDiscovery.ts`, `stallCsv.ts`, `perfMetricsCsv.ts`, `kernelInfoCsv.ts`, `kernelAsm.ts`, `deviceTiming.ts`, `metricsCsv.ts`, `traceFormat.ts` |
 | A webview | HTML built in TypeScript, assets under `media/`, `postMessage` both ways | `launcherPanel.ts`, `perfettoPanel.ts`, `stallReportPanel.ts`, `infoPanel.ts`, `perfDrilldownPanel.ts`, `asmViewPanel.ts` |
 
 Two consequences worth internalizing before editing anything:
@@ -282,7 +282,9 @@ condensed from each file's own header comment, so the two stay in agreement.
 | --- | --- | --- | --- |
 | `stallAnalysis.ts` | V | | The command body: read the run's stall CSVs, build the model for one kernel. |
 | `stallReportPanel.ts` | V | | The EU-stall report webview; one tab per (run, kernel). |
-| `stallCsv.ts` | | `stallCsv` | The only reader of vtune-lite's EU-stall `metrics_<N>.csv`. |
+| `stallCsv.ts` | | `stallCsv` | The only reader of vtune-lite's EU-stall `metrics_<N>.csv` (block and split shapes). |
+| `kernelInfoCsv.ts` | | `kernelInfoCsv` | The `kernelinfo_<N>.csv` of a split metrics report: kernel names by id, and the path that pairs it with its metrics file. |
+| `csvLine.ts` | | `csvLine` | The one quote-aware CSV line splitter (`""` escapes, blanks before an opening quote) the readers share. |
 | `kernelAsm.ts` | | `kernelAsm` | Reader for a kernel's `asm/*.asm`, and the merge that makes the report's listing. |
 | `genAsm.ts` | | `genAsm` | Tokenize IGA Gen/Xe assembly into text plus register operands. |
 | `asmAnalysis.ts` | V | | The `vtuneLite.openAsm` command body: find the kernel's `.asm` in the run, read it, open its tab. |
@@ -299,7 +301,7 @@ condensed from each file's own header comment, so the two stay in agreement.
 | `perfAnalysis.ts` | V | | Read a perf run's `metrics_<N>.csv`, find the clicked instance, open its drilldown. |
 | `perfDrilldownPanel.ts` | V | | The drilldown tab: posts a `PerfDrilldownModel` to `media/perfDrilldown/`, answers its pickers and its "Assembly" link. |
 | `perfDrilldown.ts` | | `perfMetricsCsv` | Reduce a parsed CSV to the model one chart needs: the counters, the X axis, one or two instances' series. |
-| `perfMetricsCsv.ts` | | `perfMetricsCsv` | Parse a perf CSV (block and flat shapes, device banners), or index a file of one and read an instance's rows on demand; find its `[unit]` counters. |
+| `perfMetricsCsv.ts` | | `perfMetricsCsv` | Parse a perf CSV (block, flat and split shapes, device banners), or index a file of one and read an instance's rows on demand; find its `[unit]` counters. |
 | `metricsCsv.ts` | | `metricsCsv` | Classify a metric capture (perf vs. stall) from the recorded args, which decides which reader answers a link. |
 
 `flagSchema.ts` is the one module with no `vscode` import and no test, and it could not have
@@ -350,7 +352,7 @@ flowchart TB
     P1["runDiscovery<br/>traceFormat<br/>mergeTraceCore<br/>experimentNames<br/>runtimeStateCore<br/>recentResults<br/>util"]
     P2["commandCompose<br/>execContextCore<br/>sessionControlCore<br/>setupEnv<br/>profilerLists"]
     P3["perfettoProxy<br/>perfettoLinkGuard<br/>traceServer<br/>traceProcessor"]
-    P4["stallCsv<br/>kernelAsm<br/>genAsm<br/>asmResolve<br/>asmListing<br/>deviceTiming<br/>metricsCsv<br/>perfMetricsCsv<br/>perfDrilldown"]
+    P4["stallCsv<br/>kernelAsm<br/>genAsm<br/>asmResolve<br/>asmListing<br/>deviceTiming<br/>metricsCsv<br/>perfMetricsCsv<br/>kernelInfoCsv<br/>csvLine<br/>perfDrilldown"]
   end
   FS -->|imports| PATHS
   W2 -->|"any module above may import any module below"| P2
@@ -1014,7 +1016,9 @@ searches that model, not a CSV's directory. Verified against `2.4.0` captures.
 
 - `scanRun` walks the folder once and folds it into ONE `RunModel`: the first `run_config.json`
   found (→ config, profilerArgs, appArgs, host, device), every non-empty `*.txt` (reports), every
-  non-empty `metrics/*.csv` (metricsCsv), and every non-empty trace file except a prior merge
+  non-empty `metrics/*.csv` (metricsCsv) **except `kernelinfo_<N>.csv`**, which is the metrics
+  file's name table (`kernelInfoCsv.kernelInfoPath` pairs them) and so is neither listed in the
+  tree nor handed to a reader as metrics, and every non-empty trace file except a prior merge
   output (traces). No rank/app matching, no per-device splitting.
 - `multipleRuns` is set when the folder holds more than one `[rank_N.]vtune-lite.<pid>[.<host>]` control
   folder **on the same rank** — several independent runs dumped together, which the in-trace
@@ -1065,7 +1069,7 @@ The tree `resultsTree.ts` mirrors the folder, built lazily on expand:
 ```
 
 Only the files vtune-lite writes are shown (`isShownFile`: run_config.json, `*.txt`, trace files,
-`metrics/*.csv`, the console log); other artifacts (disassembly, binaries), empty files, the
+`metrics/*.csv` but not `kernelinfo_<N>.csv`, the console log); other artifacts (disassembly, binaries), empty files, the
 extension's own `.vtune-lite-vscode.json`, and folders holding none of those (`hasShownContent`)
 are omitted. The root keeps the emphasis (`pulse` icon); `dir`/`file` nodes are the real
 entries. Replay, Merge and Rename are inline actions on the run root.
@@ -1256,6 +1260,15 @@ counts, and (from IGA's def-use analysis) the producers it reads a value from. T
 named only in the identity line; its pid and kernel id name its `asm/<device>.<pid>.<kid>.asm`.
 The report is a file read plus rendering.
 
+A **split report** (vtune-lite's split metrics report, kernel names RFC 4180 quoted) is the same data in two files of the
+`metrics/` folder: `metrics_<N>.csv` is one flat table headed `Pid, KernelId, Source, Offset,
+Instruction, Dependency, Active[Events], ...`, every row leading with its kernel, and
+`kernelinfo_<N>.csv` (`Pid, KernelId, Kernel`) names the kernels. `parseStallCsv(text, kernels)`
+groups the rows into the same per-(pid, kernel id) blocks and takes each name from the kernel
+info rows (`kernelInfoCsv.ts`); a kernel it does not list is named `<kernel id N>`, so a missing
+file loses names, never samples. Callers read the kernel info beside the CSV
+(`readKernelInfo` + `kernelsOfDevice`); the pre-split block shape needs none and ignores it.
+
 ```mermaid
 flowchart LR
   TREE["kernel node in the results tree"] --> SA
@@ -1298,7 +1311,7 @@ flowchart LR
   columns are found by name within each block, every `*[Events]` column is collected, and the
   present stall types are reported in a fixed order with unknown upstream types appended.
   `isSupportedHeader` accepts only a file whose first line is the `Kernel,PID,Kernel ID` block
-  header: a perf capture's `Kernel, GlobalInstanceId` blocks and the flat TAB-separated table
+  header or the split report's `Pid, KernelId, Source, ...` header: a perf capture's `Kernel, GlobalInstanceId` blocks and the flat TAB-separated table
   vtune-lite wrote before it had blocks are both refused, so the tree offers no kernels for them.
 - **The `.asm` is IGA's own listing** (`PRINT_PC` + `PRINT_DEFS`): `/* #id [PC] */` prefixes,
   a `//  #id{regs}` producer comment per instruction, `L<n>:` labels, a source-range table at
@@ -1586,7 +1599,14 @@ flowchart LR
    (`Kernel, GlobalInstanceId[, SubDeviceId]` label, identity row, counter header, sample rows,
    one block per instance, `=== Device #N Metrics ===` banners in a legacy single-file capture)
    and the 2.3 flat format (one header, identity on every row). Rows are grouped by
-   `GlobalInstanceId`, so a query instance's per-sub-device blocks land together. Every shape is
+   `GlobalInstanceId`, so a query instance's per-sub-device blocks land together. The **split**
+   shape (`-q`/`-k` in vtune-lite's split metrics report) is the flat one with the name moved out: header
+   `GlobalInstanceId, KernelInfoId[, SubDeviceId], GpuTime[ns], ...` (the third key only on a
+   query of a device with more than one sub-device), joined on `KernelInfoId` to the
+   `kernelinfo_<N>.csv` beside it (`KernelInfoId, Kernel`; id 0 is "no kernel", an unlisted id is
+   named `<kernel id N>`). `readPerfCsvFile` reads that small file first; `parsePerfCsv` takes it
+   as an argument. The `PerfCsvCache` stamp covers both files, so a kernel info file copied in or
+   rewritten after the metrics file was opened is read again. Every shape is
    transcribed from a capture named in the test file. **A file is never read whole**:
    `readPerfCsvFile` streams it through the same line-at-a-time scanner and, instead of parsing
    the sample rows, keeps each instance's sample count and the byte ranges of its rows

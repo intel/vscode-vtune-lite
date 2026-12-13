@@ -22,6 +22,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { isTraceFileName, mergeTraceExt } from "./traceFormat";
 import { readRunName } from "./experimentNames";
+import { isKernelInfoFile } from "./kernelInfoCsv";
 
 /** The run's console output, captured beside its results by `terminalRun`. */
 export const CONSOLE_LOG_NAME = "vtune-lite-console.log";
@@ -286,14 +287,17 @@ function outputFingerprint(dir: string): { files: number; bytes: number; metrics
   const run = scanRun(dir);
   const csvs: string[] = [];
   const asm: string[] = [];
+  // Counted in the bytes (it is output still moving) but not in `metricsCsv`: the profiler writes
+  // it beside the metrics file, possibly first, and its presence says nothing of the flush being done.
+  const kernelInfos: string[] = [];
   scanDir(dir, (full, parentName) => {
     if (parentName === "metrics" && full.endsWith(".csv")) {
-      csvs.push(full);
+      (isKernelInfoFile(full) ? kernelInfos : csvs).push(full);
     } else if (parentName === "asm" && full.endsWith(".asm")) {
       asm.push(full);
     }
   });
-  const all = [...run.files.reports, ...run.files.traces, ...csvs, ...asm];
+  const all = [...run.files.reports, ...run.files.traces, ...csvs, ...kernelInfos, ...asm];
   let bytes = 0;
   for (const file of all) {
     try {
@@ -402,7 +406,9 @@ export function scanRun(rootDir: string): RunModel {
       configPaths.push(full);
     } else if (base.endsWith(".txt") && !isEmptyFile(full)) {
       reports.push(full);
-    } else if (parentName === "metrics" && base.endsWith(".csv") && !isEmptyFile(full)) {
+    } else if (parentName === "metrics" && base.endsWith(".csv") && !isKernelInfoFile(full) && !isEmptyFile(full)) {
+      // `kernelinfo_<N>.csv` is the metrics file's name table, read through it (`kernelInfoCsv.ts`),
+      // never a metrics file of its own.
       metricsCsv.push(full);
     } else if (parentName === "asm" && base.endsWith(".asm") && !isEmptyFile(full)) {
       asm.push(full);
