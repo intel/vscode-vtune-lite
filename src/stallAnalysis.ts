@@ -10,6 +10,7 @@ import * as path from "path";
 import { RunModel } from "./runDiscovery";
 import { stallCsvsOf } from "./metricsCsv";
 import { KernelTiming, parseDeviceTiming } from "./deviceTiming";
+import { kernelsOfDevice, readKernelInfo } from "./kernelInfoCsv";
 import { StallBlock, StallKernelId, StallTable, NamedKernel, bareKernelName, hasStallEvents, kernelIdentity, parseStallCsv, shortKernelName } from "./stallCsv";
 import { hasAsmFile } from "./asmResolve";
 import { KernelAsm, buildListing, isSharedHost, parseKernelAsm, sharedFunctionEvents } from "./kernelAsm";
@@ -78,14 +79,15 @@ export async function runStallAnalysis(
       output.error(`[stall] cannot read ${csv}: ${String(err)}`);
       continue;
     }
-    const table = parseStallCsv(text);
+    const index = deviceIndex(csv) ?? 0;
+    // A split report's kernel names are in the file beside it; a pre-split CSV has none and names its own.
+    const table = parseStallCsv(text, kernelsOfDevice(await readKernelInfo(csv), index));
     if (table.blocks.length === 0) {
       // A shape this reader does not understand, not a capture without samples. Tracked
       // so the message below can say which of the two it is.
       unreadable++;
       continue;
     }
-    const index = deviceIndex(csv) ?? 0;
     kernels.push(...table.blocks.map((b) => ({ kernel: b.kernel, device: index, pid: b.pid, kernelId: b.kernelId })));
     // Only this kernel's blocks travel to the panel: it renders one kernel, and a large
     // capture's other kernels would otherwise be parsed into the model and dropped.
@@ -146,7 +148,7 @@ export async function runStallAnalysis(
         "This run's metric CSV is not in a form this extension can read: it is not laid out " +
           "as per-kernel blocks, so there is nothing to attribute to source or assembly.\n\n" +
           "Capturing with a profiler that writes one block per kernel into metrics_<N>.csv " +
-          "(each opened by a Kernel,Pid,KernelId header) produces a CSV this report can use.",
+          "(each opened by a Kernel,Pid,KernelId header), or one flat table with a kernelinfo_<N>.csv beside it produces a CSV this report can use.",
         "unsupported CSV format"
       );
       return;

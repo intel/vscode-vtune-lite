@@ -7,6 +7,12 @@ were updated to the current names, so a setting, command or file they mention is
 
 ## [Unreleased]
 
+### Added
+- Metric reports split into `metrics_<N>.csv` and `kernelinfo_<N>.csv` (what the profiler now
+  writes for `-q`, `-k` and `--stall-sampling`) open as before: the metrics chart and the EU-stall
+  report take their kernel names from the kernel info file, and the tree no longer lists that
+  file as a metrics CSV. Reports written before the split still open.
+
 ### Changed
 - The metrics chart's instance pickers are search boxes (an id or part of a kernel name)
   instead of lists. A chart opened from a trace link keeps its instance.

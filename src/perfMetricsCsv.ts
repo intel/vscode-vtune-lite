@@ -30,7 +30,16 @@
  *     Kernel, GlobalInstanceId, GpuTime[ns], GpuCoreClocks[cycles], ...
  *     "GuyConv1f[SIMD32 {800; 1; 1} {1024; 1; 1}]", 1, 24320, 38854, ...
  *
- * Either way the result is per device: one counter header, and the instances found under
+ * Split format (vtune-lite after the metrics/kernel info split): the flat table with its kernel
+ * name moved out to `kernelinfo_<N>.csv` beside it, so a row leads with two ids, not a name:
+ *
+ *     GlobalInstanceId, KernelInfoId, GpuTime[ns], GpuCoreClocks[cycles], ...
+ *     4, 1, 3990363, 11371780, ...
+ *     kernelinfo_0.csv:  KernelInfoId, Kernel  /  1, "zeCommandListAppendMemoryCopy(M2D)[4194304]"
+ *
+ * The name is joined on KernelInfoId (`kernelInfoCsv.ts`); the rows are the flat format's.
+ *
+ * Whichever the shape, the result is per device: one counter header, and the instances found under
  * it, each with its sample rows as numbers. Rows are grouped by GlobalInstanceId, not by
  * block, so a query instance's sub-devices land together. A file is read with
  * {@link readPerfCsvFile}, which indexes the rows and leaves them on disk until an instance
@@ -38,7 +47,8 @@
  */
 
 import * as fs from "fs";
-import { splitCsvLine } from "./stallCsv";
+import { splitCsvLine } from "./csvLine";
+import { kernelInfoPath, kernelsOfDevice, readKernelInfo, unknownKernelName, type KernelInfoTable } from "./kernelInfoCsv";
 
 /** One kernel instance: what a Perfetto per-kernel link names. */
 export interface PerfInstance {
@@ -91,13 +101,18 @@ const DEVICE_BANNER_RE = /^=== Device #(\d+) Metrics ===$/;
 const IDENTITY_KERNEL = "kernel";
 const IDENTITY_INSTANCE = "globalinstanceid";
 const IDENTITY_SUBDEVICE = "subdeviceid";
+const IDENTITY_KERNEL_INFO = "kernelinfoid";
 /** Cheap pre-test for a `Kernel, GlobalInstanceId` label, so a sample row is never split to rule it out. */
 const LABEL_PREFIX_RE = /^"?kernel"?\s*,/i;
 
+/** A split report's sample row: its GlobalInstanceId first, so a digit after any blanks. */
+const LEADING_DIGIT_RE = /^\s*\d/;
+
 /**
  * True when `head` opens a perf metrics CSV of either shape: a `Kernel, GlobalInstanceId`
- * label (block format) or a header starting with those two columns (flat format). False
- * for a stall CSV (`Kernel,Pid,KernelId`).
+ * label (block format), a header starting with those two columns (flat format) or one starting
+ * `GlobalInstanceId, KernelInfoId` (split format). False for a stall CSV (`Kernel,Pid,KernelId`
+ * or `Pid, KernelId, Source, ...`).
  */
 export function isPerfMetricsHeader(head: string): boolean {
   for (const raw of head.split("\n")) {
@@ -106,14 +121,21 @@ export function isPerfMetricsHeader(head: string): boolean {
       continue;
     }
     const fields = splitCsvLine(line).map((f) => f.toLowerCase());
-    return fields.length >= 2 && fields[0] === IDENTITY_KERNEL && fields[1] === IDENTITY_INSTANCE;
+    return (
+      fields.length >= 2 &&
+      ((fields[0] === IDENTITY_KERNEL && fields[1] === IDENTITY_INSTANCE) ||
+        (fields[0] === IDENTITY_INSTANCE && fields[1] === IDENTITY_KERNEL_INFO))
+    );
   }
   return false;
 }
 
-/** Parse a whole perf metrics CSV held in memory. Anything malformed is skipped, never thrown. */
-export function parsePerfCsv(text: string): PerfCsv {
-  const scanner = new PerfCsvScanner(false);
+/**
+ * Parse a whole perf metrics CSV held in memory. Anything malformed is skipped, never thrown.
+ * `kernels` is the parsed kernel info file of a split report, which names its kernels.
+ */
+export function parsePerfCsv(text: string, kernels?: KernelInfoTable): PerfCsv {
+  const scanner = new PerfCsvScanner(false, kernels);
   for (const line of text.split("\n")) {
     scanner.line(line, 0, 0);
   }
@@ -133,7 +155,8 @@ export function parsePerfCsv(text: string): PerfCsv {
  * two instances out of 135 thousand.
  */
 export async function readPerfCsvFile(csvPath: string): Promise<PerfCsv> {
-  const scanner = new PerfCsvScanner(true);
+  // Read first, and whole: it is one row per kernel, so small whatever the metrics file is.
+  const scanner = new PerfCsvScanner(true, await readKernelInfo(csvPath));
   await forEachLine(csvPath, (line, start, end) => scanner.line(line, start, end));
   return { devices: scanner.devices };
 }
@@ -184,15 +207,30 @@ export async function loadInstanceRows(csvPath: string, device: PerfDevice, inst
  * The indexes of recently opened CSVs, so a second kernel link into the same capture charts
  * at once instead of scanning the file again (12 s for that 837 MB file). An entry is
  * reused while the file's size and mtime are unchanged, so a capture rewritten since is
- * scanned afresh. Two opens of one file during its scan share that scan, and a failed scan is
+ * scanned afresh. The kernel info file beside it is part of that stamp: a split report opened
+ * before its `kernelinfo_<N>.csv` was copied in would otherwise keep its fallback names. Two opens of one file during its scan share that scan, and a failed scan is
  * not kept. Bounded by entries and by the bytes of the files indexed, an index costing about a
  * tenth of its file; the newest entry is always kept.
  *
  * The rows that {@link loadInstanceRows} reads stay in the index, so the panels a cached index
  * is shared by share them too.
  */
+/** Size and mtime of the kernel info file beside `csvPath`, or "" when there is none. */
+async function infoStamp(csvPath: string): Promise<string> {
+  const infoPath = kernelInfoPath(csvPath);
+  if (!infoPath) {
+    return "";
+  }
+  try {
+    const { size, mtimeMs } = await fs.promises.stat(infoPath);
+    return `${size}:${mtimeMs}`;
+  } catch {
+    return "";
+  }
+}
+
 export class PerfCsvCache {
-  private readonly entries = new Map<string, { size: number; mtimeMs: number; csv: Promise<PerfCsv> }>();
+  private readonly entries = new Map<string, { size: number; mtimeMs: number; info: string; csv: Promise<PerfCsv> }>();
 
   constructor(
     private readonly maxEntries = 8,
@@ -202,14 +240,15 @@ export class PerfCsvCache {
   /** The index of `csvPath`, from the cache or from `scan`, which is given the file's size. */
   async get(csvPath: string, scan: (csvPath: string, size: number) => Promise<PerfCsv>): Promise<PerfCsv> {
     const { size, mtimeMs } = await fs.promises.stat(csvPath);
+    const info = await infoStamp(csvPath);
     const hit = this.entries.get(csvPath);
-    if (hit && hit.size === size && hit.mtimeMs === mtimeMs) {
+    if (hit && hit.size === size && hit.mtimeMs === mtimeMs && hit.info === info) {
       // Most recently used last, so eviction takes the oldest first.
       this.entries.delete(csvPath);
       this.entries.set(csvPath, hit);
       return hit.csv;
     }
-    const entry = { size, mtimeMs, csv: scan(csvPath, size) };
+    const entry = { size, mtimeMs, info, csv: scan(csvPath, size) };
     this.entries.delete(csvPath);
     this.entries.set(csvPath, entry);
     this.evict();
@@ -298,8 +337,16 @@ class PerfCsvScanner {
   private expectColumns = false;
   // Flat-format state: the header's identity width (2), rows carry it themselves.
   private flatIdentity = 0;
+  // Split format: the identity is `GlobalInstanceId, KernelInfoId`, not `Kernel, GlobalInstanceId`.
+  private splitIdentity = false;
+  // A split query table of a device with more than one sub-device has a third key,
+  // `SubDeviceId` (vtune-lite writes it only then, `ze_metrics.h`), one row per sub-device.
+  private splitSubDevice = false;
 
-  constructor(private readonly lazy: boolean) {}
+  constructor(
+    private readonly lazy: boolean,
+    private readonly kernels?: KernelInfoTable
+  ) {}
 
   /** One line without its newline; `start` and `end` are its byte range, used in lazy mode only. */
   line(raw: string, start: number, end: number): void {
@@ -321,6 +368,8 @@ class PerfCsvScanner {
       this.identity = undefined;
       this.expectColumns = false;
       this.flatIdentity = 0;
+      this.splitIdentity = false;
+      this.splitSubDevice = false;
       return;
     }
     // A sample row of a block, by far the commonest line: in lazy mode its fields are only
@@ -329,13 +378,30 @@ class PerfCsvScanner {
       this.blockRow(line, start, end);
       return;
     }
+    // The same for a split report's sample row, which is all a `-k` file is: only the two keys
+    // are read, so an 800 MB capture is not split and lowercased field by field. Such a row is
+    // numbers only and starts with a digit; a header, a banner or a label never does.
+    if (this.lazy && this.splitIdentity && LEADING_DIGIT_RE.test(line)) {
+      this.splitRow(line, start, end);
+      return;
+    }
 
     const fields = splitCsvLine(line);
     const lower = fields.slice(0, 3).map((f) => f.toLowerCase());
+    if (lower[0] === IDENTITY_INSTANCE && lower[1] === IDENTITY_KERNEL_INFO) {
+      this.splitSubDevice = lower[2] === IDENTITY_SUBDEVICE;
+      this.flatIdentity = this.splitSubDevice ? 3 : 2;
+      this.splitIdentity = true;
+      this.device().columns = fields.slice(this.flatIdentity);
+      this.identityColumns = undefined;
+      return;
+    }
     if (lower[0] === IDENTITY_KERNEL && lower[1] === IDENTITY_INSTANCE) {
       if (fields.length > 2 && lower[2] !== IDENTITY_SUBDEVICE) {
         // Flat format: the header carries the counters too.
         this.flatIdentity = 2;
+        this.splitIdentity = false;
+        this.splitSubDevice = false;
         this.device().columns = fields.slice(2);
         this.identityColumns = undefined;
       } else {
@@ -343,6 +409,8 @@ class PerfCsvScanner {
         this.identity = undefined;
         this.expectColumns = false;
         this.flatIdentity = 0;
+        this.splitIdentity = false;
+        this.splitSubDevice = false;
       }
       return;
     }
@@ -369,12 +437,30 @@ class PerfCsvScanner {
       if (fields.length !== this.flatIdentity + this.device().columns.length) {
         return;
       }
-      const id = Number(fields[1]);
+      const id = Number(fields[this.splitIdentity ? 0 : 1]);
       if (!Number.isFinite(id)) {
         return;
       }
-      this.addRow(this.instanceFor(fields[0], id), fields, this.flatIdentity, undefined, start, end);
+      const subDevice = this.splitSubDevice ? Number(fields[2]) : undefined;
+      this.addRow(this.instanceFor(() => this.kernelName(fields), id), fields, this.flatIdentity, subDevice, start, end);
     }
+  }
+
+  /** A split report's sample row in lazy mode: `GlobalInstanceId, KernelInfoId, [SubDeviceId, ]<counters>`. */
+  private splitRow(line: string, start: number, end: number): void {
+    if (fieldCount(line) !== this.flatIdentity + this.device().columns.length) {
+      return; // a truncated last line
+    }
+    const first = line.indexOf(",");
+    const second = line.indexOf(",", first + 1);
+    const id = Number(line.slice(0, first));
+    if (!Number.isFinite(id)) {
+      return;
+    }
+    const infoId = line.slice(first + 1, second).trim();
+    const third = line.indexOf(",", second + 1);
+    const subDevice = this.splitSubDevice ? Number(line.slice(second + 1, third < 0 ? undefined : third)) : undefined;
+    this.addRow(this.instanceFor(() => this.kernelName(["", infoId]), id), undefined, this.flatIdentity, subDevice, start, end);
   }
 
   /** A sample row of the block in progress; `fields` when the caller has split it already. */
@@ -390,7 +476,7 @@ class PerfCsvScanner {
       return;
     }
     const subDevice = (this.identityColumns as string[]).length > 2 ? Number(identity[2]) : undefined;
-    this.addRow(this.instanceFor(identity[0], id), split, 0, subDevice, start, end);
+    this.addRow(this.instanceFor(() => identity[0], id), split, 0, subDevice, start, end);
   }
 
   private addRow(
@@ -433,10 +519,20 @@ class PerfCsvScanner {
     return this.current;
   }
 
-  private instanceFor(kernel: string, id: number): PerfInstance {
+  /** A flat row's kernel: its own first field, or, in the split format, the kernel info row its KernelInfoId names. */
+  private kernelName(fields: string[]): string {
+    if (!this.splitIdentity) {
+      return fields[0];
+    }
+    const key = fields[1];
+    return kernelsOfDevice(this.kernels, this.device().device)?.get(key) ?? unknownKernelName(key);
+  }
+
+  /** `kernel` is a thunk: a name is looked up once per instance, not once per sample row. */
+  private instanceFor(kernel: () => string, id: number): PerfInstance {
     let inst = this.byInstance.get(id);
     if (!inst) {
-      inst = { kernel, globalInstanceId: id, samples: 0, rows: [] };
+      inst = { kernel: kernel(), globalInstanceId: id, samples: 0, rows: [] };
       this.byInstance.set(id, inst);
       this.device().instances.push(inst);
     }
