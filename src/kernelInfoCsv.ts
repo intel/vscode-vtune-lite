@@ -55,6 +55,10 @@ const DEVICE_BANNER_RE = /^=== Device #(\d+) Metrics ===$/;
  * The kernel info file beside `metricsPath`, or undefined when its name has no "metrics" to
  * replace. The last occurrence is replaced, so a `<log>.metrics.<pid>.csv` keeps a "metrics"
  * earlier in its log name.
+ *
+ * The result is confined to the metrics file's own directory: it is a plain file name joined to
+ * that directory, so it can never point anywhere the user did not already open a file from
+ * (Coverity PATH_MANIPULATION, CID 6991802).
  */
 export function kernelInfoPath(metricsPath: string): string | undefined {
   const base = path.basename(metricsPath);
@@ -62,7 +66,14 @@ export function kernelInfoPath(metricsPath: string): string | undefined {
   if (at < 0) {
     return undefined;
   }
-  return path.join(path.dirname(metricsPath), base.slice(0, at) + "kernelinfo" + base.slice(at + "metrics".length));
+  const name = base.slice(0, at) + "kernelinfo" + base.slice(at + "metrics".length);
+  // `base` has no separator, but check the rebuilt name, not the assumption.
+  if (name !== path.basename(name) || name === "." || name === "..") {
+    return undefined;
+  }
+  const dir = path.dirname(metricsPath);
+  const info = path.join(dir, name);
+  return path.resolve(path.dirname(info)) === path.resolve(dir) ? info : undefined;
 }
 
 /**
