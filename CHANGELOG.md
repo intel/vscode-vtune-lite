@@ -13,6 +13,10 @@ were updated to the current names, so a setting, command or file they mention is
   report take their kernel names from the kernel info file, and the tree no longer lists that
   file as a metrics CSV. Reports written before the split still open.
 
+### Fixed
+- The EU-stall tree and report show a kernel's time and calls again for a capture taken with
+  the profiler's `--no-kernel-signature`, which prints shortened names in `device_timing.txt`.
+
 ### Changed
 - The metrics chart's instance pickers are search boxes (an id or part of a kernel name)
   instead of lists. A chart opened from a trace link keeps its instance.

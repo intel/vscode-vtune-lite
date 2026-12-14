@@ -49,7 +49,7 @@ export interface TimingColumn {
 
 /** One row of the per-kernel timing table. */
 export interface KernelTiming {
-  /** Kernel name as printed, quotes stripped — join with `bareKernelName`. */
+  /** Kernel name as printed, quotes stripped. Join through `kernelTimingIndex` / `findKernelTiming`, which also match a `--no-kernel-signature` name. */
   name: string;
   /** Every numeric column, in file order. */
   columns: TimingColumn[];

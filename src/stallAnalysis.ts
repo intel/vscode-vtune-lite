@@ -10,8 +10,9 @@ import * as path from "path";
 import { RunModel } from "./runDiscovery";
 import { stallCsvsOf } from "./metricsCsv";
 import { KernelTiming, parseDeviceTiming } from "./deviceTiming";
+import { findKernelTiming } from "./kernelSignature";
 import { kernelsOfDevice, readKernelInfo } from "./kernelInfoCsv";
-import { StallBlock, StallKernelId, StallTable, NamedKernel, bareKernelName, hasStallEvents, kernelIdentity, parseStallCsv, shortKernelName } from "./stallCsv";
+import { StallBlock, StallKernelId, StallTable, NamedKernel, hasStallEvents, kernelIdentity, parseStallCsv, shortKernelName } from "./stallCsv";
 import { hasAsmFile } from "./asmResolve";
 import { KernelAsm, buildListing, isSharedHost, parseKernelAsm, sharedFunctionEvents } from "./kernelAsm";
 import { MAX_ROWS, StallDeviceModel, StallReportPanel, StallSharedFunction, StallSharedInfo } from "./stallReportPanel";
@@ -195,7 +196,7 @@ export async function runStallAnalysis(
     devices,
     // The timing row adds up every kernel of this name in the process: left off when another has it.
     timing: new Set(kernels.filter((k) => k.kernel === name && k.pid === id.pid).map((k) => k.kernelId)).size === 1
-      ? kernelTiming(run, name, id.pid)
+      ? kernelTiming(run, name, id.pid, kernels.filter((k) => k.pid === id.pid).map((k) => k.kernel))
       : undefined,
     sourceRoot: sourceRootOf(sourceRunOf(run)),
     shared
@@ -278,10 +279,10 @@ function addEvents(
  * This kernel's `device_timing.txt` row, or undefined when the run has no such report
  * (vtune-lite writes it only for a capture that asked for `-d`/`--device-timing`) or the
  * kernel is absent from it. The report is the one of the kernel's own process, in its app
- * folder `<app>.<pid>` (e.g. `ze_gemm.17502`). Both names go through `bareKernelName`: the
- * timing report carries the launch shape (`K[SIMD32 {…}]`) that the CSV omits.
+ * folder `<app>.<pid>` (e.g. `ze_gemm.17502`). The join is {@link findKernelTiming}'s, which also
+ * finds the stripped name a `--no-kernel-signature` capture prints.
  */
-function kernelTiming(run: RunModel, kernel: string, pid: number): KernelTiming | undefined {
+function kernelTiming(run: RunModel, kernel: string, pid: number, namesakes: string[]): KernelTiming | undefined {
   const report = run.files.reports.find(
     (f) => path.basename(f) === "device_timing.txt" && path.basename(path.dirname(f)).endsWith(`.${pid}`)
   );
@@ -289,9 +290,7 @@ function kernelTiming(run: RunModel, kernel: string, pid: number): KernelTiming 
     return undefined;
   }
   try {
-    return parseDeviceTiming(fs.readFileSync(report, "utf8")).find(
-      (row) => bareKernelName(row.name) === kernel
-    );
+    return findKernelTiming(parseDeviceTiming(fs.readFileSync(report, "utf8")), kernel, namesakes);
   } catch {
     // Timing is decoration on the report; a missing or unreadable one is not an error.
     return undefined;

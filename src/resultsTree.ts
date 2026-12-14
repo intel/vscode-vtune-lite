@@ -22,8 +22,9 @@ import { NAMES_FILE } from "./experimentNames";
 import { hasMixedTraceFormats, isTraceFileName } from "./traceFormat";
 import { readMetricsCsvKind } from "./metricsCsv";
 import { KernelTiming, formatTimingValue, parseDeviceTiming } from "./deviceTiming";
+import { kernelTimingIndex } from "./kernelSignature";
 import { isKernelInfoFile, kernelsOfDevice, readKernelInfoSync } from "./kernelInfoCsv";
-import { bareKernelName, parseStallCsv, rowTotal, shortKernelName, StallKernelId, kernelIdentity, sameKernel } from "./stallCsv";
+import { parseStallCsv, rowTotal, shortKernelName, StallKernelId, kernelIdentity, sameKernel } from "./stallCsv";
 import { isSharedHost } from "./kernelAsm";
 
 type NodeKind = "run" | "dir" | "file" | "stall" | "kernel";
@@ -415,6 +416,12 @@ export class ResultsTreeProvider implements vscode.TreeDataProvider<ResultNode> 
       return cached;
     }
     const perKernel = new Map<string, KernelSummary>();
+    // Every kernel of each process, sampled or not (a kernel-info-only block has no node but can
+    // still strip to the same name as one that has): the timing join's ambiguity check.
+    const kernelsByPid = new Map<number, Set<string>>();
+    // The kernel ids of each (pid, name), from every block too: an unsampled kernel of the same
+    // name is still in the timing row's total. An id seen on two devices is one kernel.
+    const idsByName = new Map<string, Set<number>>();
     for (const csvPath of this.stallGroups.get(key)?.csvs ?? []) {
       const device = metricsCsvIndex(csvPath) ?? 0;
       let table;
@@ -422,6 +429,11 @@ export class ResultsTreeProvider implements vscode.TreeDataProvider<ResultNode> 
         table = parseStallCsv(fs.readFileSync(csvPath, "utf8"), kernelsOfDevice(readKernelInfoSync(csvPath), device));
       } catch {
         continue;
+      }
+      for (const block of table.blocks) {
+        kernelsByPid.set(block.pid, (kernelsByPid.get(block.pid) ?? new Set<string>()).add(block.kernel));
+        const nameKey = `${block.pid}\u0000${block.kernel}`;
+        idsByName.set(nameKey, (idsByName.get(nameKey) ?? new Set<number>()).add(block.kernelId));
       }
       for (const row of table.rows) {
         // The device is part of the identity: another device's kernel of the same pid and
@@ -447,6 +459,16 @@ export class ResultsTreeProvider implements vscode.TreeDataProvider<ResultNode> 
     // `findKernelNode`), which a distributed capture scopes per rank.
     const run = scopeRunToRank(group.run, group.fsPath);
     const timing = deviceTimingFor(run);
+    // One join index per process, built on first use, so expanding the node stays linear.
+    const indexes = new Map<number, (kernel: string) => KernelTiming | undefined>();
+    const timingOf = (pid: number): ((kernel: string) => KernelTiming | undefined) => {
+      let index = indexes.get(pid);
+      if (!index) {
+        index = kernelTimingIndex(timing.get(String(pid)) ?? [], kernelsByPid.get(pid) ?? []);
+        indexes.set(pid, index);
+      }
+      return index;
+    };
     const summaries = [...perKernel.values()];
     // Grouped by name once, not searched per node: a Triton capture can hold many kernels.
     const byName = new Map<string, KernelSummary[]>();
@@ -462,12 +484,9 @@ export class ResultsTreeProvider implements vscode.TreeDataProvider<ResultNode> 
       // Two kernels of one name are two nodes, and their ids tell them apart.
       const sameName = byName.get(summary.kernel) ?? [summary];
       // The timing row adds up every kernel of this name in the process, so it is this
-      // kernel's only when no other kernel of its process has the name. The same kernel
-      // sampled on another device is not another kernel: the row is the process's either way.
-      const alone = sameName.every(
-        (s) => s === summary || s.id.pid !== summary.id.pid || s.id.kernelId === summary.id.kernelId
-      );
-      const row = alone ? timing.get(`${summary.id.pid}\u0000${summary.kernel}`) : undefined;
+      // kernel's only when no other kernel of its process, sampled or not, has the name.
+      const alone = (idsByName.get(`${summary.id.pid}\u0000${summary.kernel}`)?.size ?? 1) === 1;
+      const row = alone ? timingOf(summary.id.pid)(summary.kernel) : undefined;
       return this.makeKernelNode(summary, sameName.map((s) => s.id), row, run);
     });
     // Built here, not by a parent's constructor, so the reveal() walk-up link is set explicitly.
@@ -643,15 +662,14 @@ function stallCsvsIn(dir: string, run: RunModel): string[] {
 }
 
 /**
- * A run's `device_timing.txt` rows, keyed by `<pid>\u0000<name>`, the name normalized as the
- * stall CSV writes it. Each process writes its own report into its app folder,
+ * A run's `device_timing.txt` rows, by pid, for {@link kernelTimingIndex} to join on the name. Each process writes its own report into its app folder,
  * `[rank_N.]<app>.<pid>[.<host>]` (e.g. `ze_gemm.17502`, `rank_0.ze_gemm.6621.gpunode01`),
  * which is where the pid comes from (`processFolderPid`). Empty when the run has no such
  * report — vtune-lite writes it only for a capture that asked for `-d`, so timing decorates the
  * tree rather than being required by it.
  */
-function deviceTimingFor(run: RunModel): Map<string, KernelTiming> {
-  const byKernel = new Map<string, KernelTiming>();
+function deviceTimingFor(run: RunModel): Map<string, KernelTiming[]> {
+  const byPid = new Map<string, KernelTiming[]>();
   for (const report of run.files.reports.filter((f) => path.basename(f) === "device_timing.txt")) {
     // The report's own rank's host first: another rank's host can be a suffix of it.
     const rankHost = run.hostsByRank?.[rankOfPath(run.rootDir, report) ?? ""];
@@ -660,19 +678,13 @@ function deviceTimingFor(run: RunModel): Map<string, KernelTiming> {
       continue; // not in a process's folder: no way to tell whose kernels it times
     }
     try {
-      // The timing form carries the launch shape ("K[SIMD32 {…}]") the CSV omits, so the
-      // join goes through bareKernelName. First row wins; vtune-lite prints one per name.
-      for (const row of parseDeviceTiming(fs.readFileSync(report, "utf8"))) {
-        const key = `${pid}\u0000${bareKernelName(row.name)}`;
-        if (!byKernel.has(key)) {
-          byKernel.set(key, row);
-        }
-      }
+      // In file order: the first row of a name wins, as vtune-lite prints one per name.
+      byPid.set(pid, [...(byPid.get(pid) ?? []), ...parseDeviceTiming(fs.readFileSync(report, "utf8"))]);
     } catch {
       // Timing is decoration; an unreadable report just leaves it off.
     }
   }
-  return byKernel;
+  return byPid;
 }
 
 /** What the "Shared functions" node is, since its name says nothing to the reader. */
