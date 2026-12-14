@@ -81,6 +81,14 @@ test("kernelInfoPath and isKernelInfoFile", () => {
   assert.equal(kernelInfoPath("/r/metrics/metrics_0.csv"), path.join("/r/metrics", "kernelinfo_0.csv"));
   assert.equal(kernelInfoPath("/r/metrics/metrics.csv"), path.join("/r/metrics", "kernelinfo.csv"));
   assert.equal(kernelInfoPath("/r/other.csv"), undefined);
+  // Always a sibling of the metrics file, whatever the name holds.
+  // Redundant separators in the opened path are not a reason to drop the kernel names.
+  assert.equal(kernelInfoPath("/r/m//metrics_0.csv"), path.join("/r/m", "kernelinfo_0.csv"));
+  assert.equal(kernelInfoPath("/r/m/./metrics.csv"), path.join("/r/m", "kernelinfo.csv"));
+  for (const m of ["/r/metrics/metrics_0.csv", "/r/m/a..metrics..csv", "/r/m/..metrics", "metrics.csv", "/metrics"]) {
+    const info = kernelInfoPath(m);
+    assert.ok(info !== undefined && path.resolve(path.dirname(info)) === path.resolve(path.dirname(m)), m);
+  }
   assert.ok(isKernelInfoFile("/r/metrics/kernelinfo_12.csv"));
   assert.ok(!isKernelInfoFile("/r/metrics/metrics_0.csv"));
 });
