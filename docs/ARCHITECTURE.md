@@ -293,6 +293,7 @@ condensed from each file's own header comment, so the two stay in agreement.
 | `asmListing.ts` | | `asmListing` | The assembly view's model: every instruction with its register tokens, source location and producers. |
 | `navHistory.ts` | | `navHistory` | The assembly view's Back and Forward history: one for every assembly tab, bounded, browser-style. |
 | `deviceTiming.ts` | | `deviceTiming` | Reader for `device_timing.txt`, deliberately column agnostic. |
+| `kernelSignature.ts` | | `kernelSignature` | `stripKernelSignature`, a port of vtune-lite's `--no-kernel-signature` name, and `findKernelTiming`, the stall kernel to `device_timing.txt` join that falls back on it. |
 | `sourceRef.ts` | V | | Resolve a source name from a stall row or the assembly view (the kernel's DWARF path first) and open the editor at the line; let the user choose the run's source folder or a single file; read a file's text for the assembly view's pane without asking, holding back a file outside the workspace that is not named like source. |
 | `kernelDebugInfo.ts` | | `kernelDebugInfo` | Reader for the kernel binary beside a `.asm` (`<device>.<pid>.<kid>.bin`): ELF (zlib-compressed sections too), its relocations and the DWARF line tables, reduced to each file's recorded spelling and full path; cached per file identity. |
 | `sourceLibrary.ts` | | `sourceLibrary` | Which library a recorded source path belongs to (SYCL, the C++ standard library, ..., or plain "library code"), for the assembly view's row tags. |
@@ -352,7 +353,7 @@ flowchart TB
     P1["runDiscovery<br/>traceFormat<br/>mergeTraceCore<br/>experimentNames<br/>runtimeStateCore<br/>recentResults<br/>util"]
     P2["commandCompose<br/>execContextCore<br/>sessionControlCore<br/>setupEnv<br/>profilerLists"]
     P3["perfettoProxy<br/>perfettoLinkGuard<br/>traceServer<br/>traceProcessor"]
-    P4["stallCsv<br/>kernelAsm<br/>genAsm<br/>asmResolve<br/>asmListing<br/>deviceTiming<br/>metricsCsv<br/>perfMetricsCsv<br/>kernelInfoCsv<br/>csvLine<br/>perfDrilldown"]
+    P4["stallCsv<br/>kernelAsm<br/>genAsm<br/>asmResolve<br/>asmListing<br/>deviceTiming<br/>kernelSignature<br/>metricsCsv<br/>perfMetricsCsv<br/>kernelInfoCsv<br/>csvLine<br/>perfDrilldown"]
   end
   FS -->|imports| PATHS
   W2 -->|"any module above may import any module below"| P2
@@ -1289,8 +1290,11 @@ flowchart LR
   per-kernel link clicked inside Perfetto. The link is the same `http://localhost:8000/...`
   shape a perf capture's slices carry, so `extension.ts` routes it by the run's own
   `--stall-sampling` flag (section 10). Both name the kernel by its device, pid and kernel id.
-  `device_timing.txt` is the one thing joined by name, through `bareKernelName`, and it only
-  decorates. Each process writes its own into its app folder (`<app>.<pid>`), so the kernel's
+  `device_timing.txt` is the one thing joined by name, through `findKernelTiming`, and it only
+  decorates. Under vtune-lite's `--no-kernel-signature` the report prints the stripped name
+  (`RunAndCheck::__GEMM()`) while the stall kernel info keeps the full one, so a kernel with no
+  exact row is matched on `stripKernelSignature` of its name, and only when that is unambiguous:
+  one row of that name, and no other kernel of the process stripping alike. Each process writes its own into its app folder (`<app>.<pid>`), so the kernel's
   pid picks the file; and its row adds up every kernel of that name in the process, so timing is
   left off a kernel whose process has another kernel id of the same name.
   `runStallAnalysis` takes the kernel's block from its own device's CSV only (a kernel of the
