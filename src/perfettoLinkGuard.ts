@@ -19,7 +19,9 @@ export const METRICS_LINK_PORT = 8000;
 
 /**
  * True when `parsed` is a per-kernel link: a loopback host on {@link METRICS_LINK_PORT},
- * over plain http. Such a link is answered in the editor from the run's own files; every
+ * over http or https. vtune-lite wrote `http://` links until it moved to `https://`, and both
+ * kinds of recording stay in use; the scheme carries no meaning here because nothing is
+ * fetched. Such a link is answered in the editor from the run's own files; every
  * other URL is handed to the OS handler (vscode.env.openExternal), which prompts. The
  * intercepted URLs come from URL-valued slice args in an untrusted trace file, and nothing
  * is fetched from any of them, so this predicate decides only which ones the extension
@@ -38,7 +40,8 @@ export function isMetricsOrigin(parsed: { protocol: string; hostname: string; po
     parsed.hostname === "127.0.0.1" ||
     parsed.hostname === "::1" ||
     parsed.hostname === "[::1]";
-  return parsed.protocol === "http:" && loopback && Number(parsed.port) === metricsPort;
+  const web = parsed.protocol === "http:" || parsed.protocol === "https:";
+  return web && loopback && Number(parsed.port) === metricsPort;
 }
 
 /** Parse `rawUrl` and test {@link isMetricsOrigin}; false on an unparseable URL. */
@@ -51,7 +54,8 @@ export function isMetricsUrl(rawUrl: string, metricsPort: number): boolean {
 }
 
 /** The parts of a per-kernel link the stall report and the drilldown need. vtune-lite writes
- * `http://localhost:8000/<host>/<device>/<pid>/<kernel id>/<instance>` into every kernel slice
+ * `https://localhost:8000/<host>/<device>/<pid>/<kernel id>/<instance>` into every kernel slice
+ * (`http://` in older recordings).
  */
 export interface MetricsLink {
   /** vtune-lite's GlobalInstanceId: one per kernel launch, the launch the perf drilldown shows. */

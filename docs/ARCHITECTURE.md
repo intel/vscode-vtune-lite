@@ -1287,7 +1287,7 @@ flowchart LR
 ```
 
 - Two entry points, one destination: a kernel node in the tree, and a kernel slice's
-  per-kernel link clicked inside Perfetto. The link is the same `http://localhost:8000/...`
+  per-kernel link clicked inside Perfetto. The link is the same `https://localhost:8000/...`
   shape a perf capture's slices carry, so `extension.ts` routes it by the run's own
   `--stall-sampling` flag (section 10). Both name the kernel by its device, pid and kernel id.
   `device_timing.txt` is the one thing joined by name, through `findKernelTiming`, and it only
@@ -1583,9 +1583,9 @@ flowchart LR
 ```
 
 1. **The link is a label, not an address.** vtune-lite writes
-   `http://localhost:8000/<host>/<device>/<pid>/<kernel id>/<instance>` into every kernel slice
-   (`MetricsLink` in `chromelogger.h`), for the server it once assumed.
-   `perfettoLinkGuard.isMetricsUrl` (plain http, loopback,
+   `https://localhost:8000/<host>/<device>/<pid>/<kernel id>/<instance>` into every kernel slice
+   (`MetricsLink` in `chromelogger.h`; `http://` in older recordings), for the server it once
+   assumed. `perfettoLinkGuard.isMetricsUrl` (http or https, loopback,
    port `METRICS_LINK_PORT`) is what tells such a link from any other URL a trace
    carries, and `parseMetricsLink` reads the four ids out of it. Every other URL goes to
    `vscode.env.openExternal`, which prompts: the URLs come from an untrusted trace file, and

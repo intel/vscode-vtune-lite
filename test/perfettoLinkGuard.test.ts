@@ -21,11 +21,18 @@ const allowed: string[] = [
   "http://127.0.0.1:8000/kernel/34/5",
   "http://[::1]:8000/kernel/34/5",
   "http://localhost:8000/", // trailing slash
+  // What current vtune-lite writes, transcribed from a real capture (host renamed).
+  "https://localhost:8000/gpunode01/0/5573/10/13",
+  "https://127.0.0.1:8000/kernel/34/5",
+  "https://[::1]:8000/kernel/34/5",
 ];
 
 const rejected: Array<[string, string]> = [
-  ["https://localhost:8000/x", "https is not the metrics scheme"],
   ["http://localhost:9001/x", "wrong port"],
+  ["https://localhost:9001/x", "https on the wrong port"],
+  ["https://localhost/x", "https with no explicit port (443) != metricsPort"],
+  ["https://evil.com:8000/x", "https to an external host"],
+  ["https://127.0.0.1@evil.com:8000/x", "https userinfo spoof: real host is evil.com"],
   ["http://localhost/x", "no explicit port != metricsPort"],
   ["http://evil.com:8000/x", "external host"],
   ["http://127.0.0.1@evil.com:8000/x", "userinfo spoof: real host is evil.com"],
@@ -56,6 +63,7 @@ test("isMetricsUrl follows the configured port", () => {
 test("parseMetricsLink reads the id link: device, pid, kernel id and instance", () => {
   // `MetricsLink` in vtune-lite's chromelogger.h since it switched to ids. The host is not read.
   assert.deepEqual(parseMetricsLink("http://localhost:8000/host/0/7/3/9"), { instance: 9, device: 0, pid: 7, kernelId: 3 });
+  assert.deepEqual(parseMetricsLink("https://localhost:8000/host/0/7/3/9"), { instance: 9, device: 0, pid: 7, kernelId: 3 });
   assert.deepEqual(parseMetricsLink("http://localhost:8000/host.example.com/1/41/120/124139"), {
     instance: 124139,
     device: 1,
