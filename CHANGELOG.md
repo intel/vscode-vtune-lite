@@ -21,6 +21,11 @@ were updated to the current names, so a setting, command or file they mention is
 - The metrics chart's instance pickers are search boxes (an id or part of a kernel name)
   instead of lists. A chart opened from a trace link keeps its instance.
 
+### Fixed
+- Kernel links in traces from newer profilers, which use `https://localhost:8000/...`, open the
+  metrics chart or the EU-stall report in the editor again instead of the system browser.
+  Traces with the older `http://` links still work.
+
 ## [0.8.2] - 2026-12-09
 
 ### Changed
