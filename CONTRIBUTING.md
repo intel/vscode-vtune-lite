@@ -7,10 +7,10 @@ expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 ## How a pull request lands
 
 The public repository, github.com/intel/vscode-vtune-lite, mirrors a tree that is developed
-and tested inside Intel, and is updated with one commit per sync. A pull request is therefore
-reviewed there but not merged there: a maintainer applies it internally with you as its
-author, and closes the pull request once the sync that carries the change is on `main`. That
-commit credits you with a `Co-authored-by` line.
+and tested inside Intel, and its history is replayed from there, commit by commit. A pull
+request is therefore reviewed there but not merged there: a maintainer applies it internally
+with you as its author, and closes the pull request once your change is on `main`, as a
+commit of its own that names you as its author.
 
 ## Before you open a pull request
 
