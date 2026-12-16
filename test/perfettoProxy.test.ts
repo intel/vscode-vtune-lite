@@ -15,6 +15,8 @@ import * as path from "node:path";
 import { execFileSync } from "node:child_process";
 import type { Duplex } from "node:stream";
 import {
+  BACK_TO_TIMELINE_SOURCE,
+  embeddedFlagScript,
   INJECTED_SCRIPT,
   injectScript,
   isUiDocumentPath,
@@ -582,4 +584,116 @@ test("upstreamGet refuses a bad certificate tunnelled through a CONNECT proxy", 
     proxy.close();
     server.close();
   }
+});
+
+type BackTarget = (hash: string, loaded: boolean) => { loaded: boolean; back: string | null };
+const backTarget = new Function(`${BACK_TO_TIMELINE_SOURCE}; return vtuneLiteBackTarget;`)() as BackTarget;
+
+test("back-to-timeline: no control on the timeline, and it records that a trace loaded", () => {
+  assert.deepEqual(backTarget("#!/viewer?local_cache_key=abc&mode=embedded", false), { loaded: true, back: null });
+  assert.deepEqual(backTarget("#!/viewer", true), { loaded: true, back: null });
+});
+
+test("back-to-timeline: leaving the timeline offers a way back that keeps the query", () => {
+  const r = backTarget("#!/info/import_errors?local_cache_key=abc&mode=embedded", true);
+  assert.deepEqual(r, { loaded: true, back: "#!/viewer?local_cache_key=abc&mode=embedded" });
+  assert.deepEqual(backTarget("#!/info", true), { loaded: true, back: "#!/viewer" });
+  assert.deepEqual(backTarget("#!/query?x=1", true).back, "#!/viewer?x=1");
+});
+
+test("back-to-timeline: no control before a trace has loaded, or at the boot route", () => {
+  assert.deepEqual(backTarget("#!/info/import_errors", false), { loaded: false, back: null });
+  assert.deepEqual(backTarget("", true), { loaded: true, back: null });
+  assert.deepEqual(backTarget("#!/", true), { loaded: true, back: null });
+  assert.deepEqual(backTarget("#!/?mode=embedded", false), { loaded: false, back: null });
+});
+
+test("back-to-timeline: a reload on an info route still offers the way back via local_cache_key", () => {
+  assert.deepEqual(backTarget("#!/info/import_errors?local_cache_key=abc&mode=embedded", false), {
+    loaded: true,
+    back: "#!/viewer?local_cache_key=abc&mode=embedded"
+  });
+});
+
+test("INJECTED_SCRIPT watches hashchange and inlines the back-to-timeline helper", () => {
+  assert.ok(INJECTED_SCRIPT.includes(BACK_TO_TIMELINE_SOURCE));
+  assert.ok(INJECTED_SCRIPT.includes('addEventListener("hashchange"'));
+  assert.ok(INJECTED_SCRIPT.includes('aria-label", "Back to timeline"'));
+  assert.ok(INJECTED_SCRIPT.includes(":focus-visible"));
+  // Perfetto's native primary button: radius 2px, padding 4px 8px, #3d5688 light and #598bed dark.
+  assert.ok(INJECTED_SCRIPT.includes("padding:4px 8px"));
+  assert.ok(INJECTED_SCRIPT.includes("border-radius:2px"));
+  assert.ok(INJECTED_SCRIPT.includes("background:#3d5688"));
+  assert.ok(INJECTED_SCRIPT.includes("pf-theme-provider--dark"));
+  assert.ok(INJECTED_SCRIPT.includes("color:#222;background:#598bed"));
+  assert.ok(INJECTED_SCRIPT.includes("--pf-font-compact"));
+  assert.ok(INJECTED_SCRIPT.includes("vtune-lite-back-to-timeline"));
+  // The injected source must parse: a stray backtick or escape would break the whole page.
+  const m = /<script>([\s\S]*)<\/script>/.exec(INJECTED_SCRIPT);
+  assert.ok(m);
+  assert.doesNotThrow(() => new Function(m[1]));
+});
+
+test("embeddedFlagScript states the live embedded setting, or says nothing when unknown", () => {
+  assert.ok(embeddedFlagScript(true).includes("window.vtuneLiteEmbedded=true"));
+  assert.ok(embeddedFlagScript(false).includes("window.vtuneLiteEmbedded=false"));
+  assert.equal(embeddedFlagScript(undefined), "");
+});
+
+test("injectScript puts the embedded flag ahead of the injected script", () => {
+  const on = injectScript("<html><body></body></html>", undefined, true);
+  assert.ok(on.indexOf("window.vtuneLiteEmbedded=true") < on.indexOf(INJECTED_SCRIPT));
+  const off = injectScript("<html><body></body></html>", undefined, false);
+  assert.ok(off.includes("window.vtuneLiteEmbedded=false"));
+  assert.ok(!off.includes("window.vtuneLiteEmbedded=true"));
+  assert.ok(!injectScript("<html><body></body></html>").includes("window.vtuneLiteEmbedded="));
+});
+
+test("INJECTED_SCRIPT trusts the embedder's flag, keeps nothing in storage, and falls back to the URL", () => {
+  assert.ok(INJECTED_SCRIPT.includes('typeof window.vtuneLiteEmbedded === "boolean"'));
+  assert.ok(!INJECTED_SCRIPT.includes("sessionStorage"));
+});
+
+function runIsEmbedded(flag: boolean | undefined, hashes: string[]): boolean {
+  const m = /var urlSaysEmbedded = [\s\S]*?var isEmbedded = function \(\) \{[\s\S]*?\n    \};/.exec(INJECTED_SCRIPT);
+  assert.ok(m);
+  const win: Record<string, unknown> = { vtuneLiteEmbedded: flag, parent: {} };
+  const loc = { hash: hashes[0], search: "" };
+  const run = new Function("window", "location", m[0] + "\nreturn function () { return isEmbedded(); };")(win, loc) as () => boolean;
+  let r = run();
+  for (const h of hashes.slice(1)) {
+    loc.hash = h;
+    r = run();
+  }
+  return r;
+}
+
+test("isEmbedded: mode=embedded in the current URL wins over a flag turned off (F5 after toggling)", () => {
+  assert.equal(runIsEmbedded(false, ["#!/viewer?mode=embedded&local_cache_key=k"]), true);
+  assert.equal(runIsEmbedded(true, ["#!/viewer?local_cache_key=k"]), true);
+});
+
+test("isEmbedded: a page loaded with mode=embedded stays embedded after Perfetto drops it from the route", () => {
+  assert.equal(runIsEmbedded(false, ["#!/viewer?mode=embedded", "#!/settings"]), true);
+  assert.equal(runIsEmbedded(false, ["#!/viewer", "#!/settings"]), false);
+});
+
+test("isEmbedded: flag off and no mode=embedded in the URL (new tab) shows nothing", () => {
+  assert.equal(runIsEmbedded(false, ["#!/viewer?local_cache_key=k"]), false);
+  assert.equal(runIsEmbedded(false, [""]), false);
+});
+
+test("the button's centring rule is scoped to the top bar, not the data-float fallback", () => {
+  assert.ok(INJECTED_SCRIPT.includes('.pf-topbar > #'));
+  assert.ok(!/"#" \+ BACK_ID \+ "\+\*/.test(INJECTED_SCRIPT));
+});
+
+test("INJECTED_SCRIPT puts the button in Perfetto's top bar and re-inserts it on redraws", () => {
+  assert.ok(INJECTED_SCRIPT.includes('document.querySelector(".pf-topbar")'));
+  assert.ok(INJECTED_SCRIPT.includes("new MutationObserver"));
+  assert.ok(INJECTED_SCRIPT.includes("childList: true, subtree: true"));
+  assert.ok(INJECTED_SCRIPT.includes("backObserver.disconnect()"));
+  // A flex item that takes layout space, with a floating fallback only when there is no top bar.
+  assert.ok(INJECTED_SCRIPT.includes("flex:none"));
+  assert.ok(INJECTED_SCRIPT.includes("[data-float]"));
 });

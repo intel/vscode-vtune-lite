@@ -14,6 +14,9 @@ were updated to the current names, so a setting, command or file they mention is
   file as a metrics CSV. Reports written before the split still open.
 
 ### Fixed
+- Perfetto tab, embedded mode: after opening a page such as Import Errors from the Trace Doctor
+  card, a "Back to timeline" button in Perfetto's top bar returns to the timeline with the trace
+  still loaded.
 - The EU-stall tree and report show a kernel's time and calls again for a capture taken with
   the profiler's `--no-kernel-signature`, which prints shortened names in `device_timing.txt`.
 

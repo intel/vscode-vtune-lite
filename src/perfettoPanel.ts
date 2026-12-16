@@ -665,7 +665,7 @@ export class PerfettoPanel {
     const build = versionCode ? `/${versionCode}` : "";
     try {
       if (!this.proxy) {
-        this.proxy = new PerfettoProxy(PERFETTO_URL, () => this.savedSettings());
+        this.proxy = new PerfettoProxy(PERFETTO_URL, () => this.savedSettings(), () => perfettoEmbedded());
       }
       const port = await this.proxy.start((m) => this.output.debug(m));
       const local = vscode.Uri.parse(`http://127.0.0.1:${port}/`);
