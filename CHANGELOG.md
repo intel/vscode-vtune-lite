@@ -14,6 +14,11 @@ were updated to the current names, so a setting, command or file they mention is
   file as a metrics CSV. Reports written before the split still open.
 
 ### Fixed
+- Merging JSON traces from processes that straddle a 30-day boundary now aligns them. The
+  profiler writes `ts` relative to a base rounded down to 30 days, so such runs carried different
+  bases and landed a month apart in the merged trace; each input is now shifted onto the earliest
+  base (an input with no base is treated as base 0, as the profiler's own `mergetrace.py` does).
+  Inputs that already agree are still copied unchanged.
 - Perfetto tab, embedded mode: after opening a page such as Import Errors from the Trace Doctor
   card, a "Back to timeline" button in Perfetto's top bar returns to the timeline with the trace
   still loaded.
