@@ -42,8 +42,14 @@ export class PerfettoProxy {
    *   the upstream host; path/fragment are ignored).
    * @param savedSettings reads Perfetto's own settings blob to seed. Called per document, so a
    *   change made in one tab reaches the next one (see {@link settingsSeedScript}).
+   * @param embedded reads the live `perfetto.embedded` setting, also per document, so toggling it
+   *   reaches the next tab without a window reload (see {@link embeddedFlagScript}).
    */
-  constructor(upstreamUrl: string, private readonly savedSettings?: () => string | undefined) {
+  constructor(
+    upstreamUrl: string,
+    private readonly savedSettings?: () => string | undefined,
+    private readonly embedded?: () => boolean
+  ) {
     this.upstreamHost = safeHost(upstreamUrl);
   }
 
@@ -135,7 +141,7 @@ export class PerfettoProxy {
       const chunks: Buffer[] = [];
       up.on("data", (c: Buffer) => chunks.push(c));
       up.on("end", () => {
-        const html = injectScript(Buffer.concat(chunks).toString("utf8"), this.savedSettings?.());
+        const html = injectScript(Buffer.concat(chunks).toString("utf8"), this.savedSettings?.(), this.embedded?.());
         delete out["content-length"]; // length changed after injection
         delete out["content-encoding"];
         out["content-type"] = "text/html; charset=utf-8";
@@ -156,6 +162,30 @@ function safeHost(url: string): string {
     return "ui.perfetto.dev";
   }
 }
+
+/**
+ * Route logic for the "Back to timeline" control, as plain ES5 source so one copy serves both the
+ * injected script (which inlines it) and the unit tests (which evaluate it). `vtuneLiteBackTarget`
+ * takes the page's `location.hash` and whether a trace has been seen on the timeline, and returns
+ * `{ loaded, back }`: `loaded` is the updated flag (a `local_cache_key` in the query counts as loaded, so a reload on an info route still offers the way back), `back` the hash that returns to the timeline,
+ * or null when no control is wanted (on the timeline itself, at the empty boot route, or before a
+ * trace has loaded). The route's query (`local_cache_key`, `mode=embedded`, ...) is kept so the
+ * trace stays loaded and the embedded layout stays on.
+ */
+export const BACK_TO_TIMELINE_SOURCE = `
+function vtuneLiteBackTarget(hash, loaded) {
+  var route = String(hash || "").replace(/^#!?/, "");
+  var q = route.indexOf("?");
+  var path = q < 0 ? route : route.slice(0, q);
+  var query = q < 0 ? "" : route.slice(q + 1);
+  var page = path.split("/").filter(function (p) { return p; })[0] || "";
+  if (page === "viewer") { return { loaded: true, back: null }; }
+  if (page === "") { return { loaded: !!loaded, back: null }; }
+  // A reload restores an info route with the trace's cache key, so that key stands in for "loaded".
+  if (!loaded && !/(^|&)local_cache_key=/.test(query)) { return { loaded: false, back: null }; }
+  return { loaded: true, back: "#!/viewer" + (query ? "?" + query : "") };
+}
+`;
 
 /**
  * Script injected into Perfetto's root HTML. It is served from the proxy origin,
@@ -298,6 +328,127 @@ export const INJECTED_SCRIPT = `
       } catch (e) { /* ignore */ }
     }, true);
   } catch (e) { /* ignore: cosmetic, the names are still there in full */ }
+  // Perfetto's embedded mode hides its sidebar, whose "Timeline" entry is the only in-UI way back
+  // from a page like Import Errors (reached by an in-page route change, not a link we see). Show
+  // a small control on any non-timeline route once a trace has been on the timeline.
+  try {
+    ${BACK_TO_TIMELINE_SOURCE}
+    var seenTimeline = false;
+    var backBtn = null;
+    var BACK_ID = "vtune-lite-back-to-timeline";
+    // Whether embedded mode is on. Perfetto lays itself out from mode=embedded in the URL it was
+    // loaded with, so that is authoritative: it is read when this script starts (Perfetto drops it
+    // from the route as it navigates) and latched for this page load, which holds even if the
+    // setting was turned off since (turned off, then F5 in this tab). The embedder's flag
+    // (window.vtuneLiteEmbedded, set by a script the proxy injects ahead of this one from the live
+    // setting) adds the other case, where the URL has lost it. The flag alone cannot say "not
+    // embedded" for a page that loaded with mode=embedded, but a page without it in the URL and a
+    // flag that is off (a new tab after turning the setting off) shows no button. Without the
+    // flag script, the URL is all there is.
+    var urlSaysEmbedded = function () { return /(^|[?&#])mode=embedded(&|$)/.test(location.hash + location.search); };
+    var embeddedSeen = urlSaysEmbedded();
+    var isEmbedded = function () {
+      if (window.parent === window) { return false; }
+      if (!embeddedSeen && urlSaysEmbedded()) { embeddedSeen = true; }
+      if (typeof window.vtuneLiteEmbedded === "boolean") { return window.vtuneLiteEmbedded || embeddedSeen; }
+      return embeddedSeen;
+    };
+    var ensureBackStyle = function () {
+      if (document.getElementById(BACK_ID + "-style")) { return; }
+      var st = document.createElement("style");
+      st.id = BACK_ID + "-style";
+      st.textContent =
+        // Perfetto's own filled primary button (pf-button--filled pf-intent-primary): radius 2px,
+        // padding 4px 8px, Roboto Condensed 14px, #3d5688 with light text (light theme) and #598bed with #222 text (dark theme; Perfetto uses #333, which is 3.8:1, so it is darkened to reach AA).
+        // The classes themselves are not reused, so a Perfetto upgrade cannot break the look. Dark is
+        // read from Perfetto's theme provider class. The 1px transparent border shows in forced colours.
+        // It is the first item of Perfetto's top bar (a flex row), so it takes layout space at the
+        // left and the search box, centred in the rest, can never sit under it. If the top bar is
+        // not found it falls back to floating below the bar (data-float).
+        "#" + BACK_ID + "{flex:none;align-self:center;margin:0 8px;padding:4px 8px;" +
+        "font-family:var(--pf-font-compact,'Roboto Condensed',sans-serif);font-size:14px;line-height:1;" +
+        "cursor:pointer;color:#fff;background:#3d5688;border:1px solid transparent;border-radius:2px}" +
+        "#" + BACK_ID + "[data-float]{position:fixed;top:58px;left:12px;z-index:1000;margin:0}" +
+        ".pf-topbar > #" + BACK_ID + "+*{margin-left:auto;margin-right:auto}" +
+        "#" + BACK_ID + ":hover{background:color-mix(in srgb,#3d5688,#000 8%)}" +
+        "#" + BACK_ID + ":focus-visible{outline:2px solid #fff;outline-offset:2px;box-shadow:0 0 0 4px #1a2b4d}" +
+        ":root:has(.pf-theme-provider--dark) #" + BACK_ID + "{color:#222;background:#598bed}" +
+        ":root:has(.pf-theme-provider--dark) #" + BACK_ID + ":hover{background:color-mix(in srgb,#598bed,#fff 8%)}" +
+        ":root:has(.pf-theme-provider--dark) #" + BACK_ID + ":focus-visible{box-shadow:0 0 0 4px #598bed}" +
+        // Narrow panels: arrow only (the aria-label and title keep the name).
+        "@media (max-width:600px){#" + BACK_ID + " .vtune-lite-back-text{display:none}}";
+      (document.head || document.documentElement).appendChild(st);
+    };
+    var focusAfterBack = function () {
+      try {
+        var box = document.querySelector("input[type=text],input:not([type])");
+        if (box && box.focus) { box.focus(); return; }
+        var body = document.body;
+        if (body) { body.setAttribute("tabindex", "-1"); body.focus(); }
+      } catch (e) { /* ignore */ }
+    };
+    var backObserver = null;
+    // Put the button where it belongs: first in Perfetto's top bar, else first in body.
+    var placeBack = function () {
+      var bar = document.querySelector(".pf-topbar");
+      var host = bar || document.body || document.documentElement;
+      if (bar) { backBtn.removeAttribute("data-float"); } else { backBtn.setAttribute("data-float", ""); }
+      if (backBtn.parentNode !== host || host.firstChild !== backBtn) { host.insertBefore(backBtn, host.firstChild); }
+    };
+    var syncBack = function () {
+      try {
+        var r = isEmbedded() ? vtuneLiteBackTarget(location.hash, seenTimeline) : { loaded: seenTimeline, back: null };
+        seenTimeline = r.loaded;
+        if (!r.back) {
+          // No target: take the button and the observer away, so nothing is left behind.
+          if (backObserver) { backObserver.disconnect(); backObserver = null; }
+          if (backBtn && backBtn.parentNode) { backBtn.parentNode.removeChild(backBtn); }
+          return;
+        }
+        ensureBackStyle();
+        if (!backBtn) {
+          backBtn = document.createElement("button");
+          backBtn.id = BACK_ID;
+          backBtn.type = "button";
+          backBtn.setAttribute("aria-label", "Back to timeline");
+          var arrow = document.createElement("span");
+          arrow.setAttribute("aria-hidden", "true");
+          arrow.textContent = "\\u2190 ";
+          backBtn.appendChild(arrow);
+          var label = document.createElement("span");
+          label.className = "vtune-lite-back-text";
+          label.textContent = "Back to timeline";
+          backBtn.appendChild(label);
+          backBtn.title = "Back to timeline";
+          var goBack = function () {
+            var r2 = vtuneLiteBackTarget(location.hash, seenTimeline);
+            if (r2.back) { location.hash = r2.back; setTimeout(focusAfterBack, 50); }
+          };
+          backBtn.addEventListener("click", goBack);
+          // Perfetto's hotkeys can swallow Enter/Space before the native click fires: handle them here.
+          backBtn.addEventListener("keydown", function (evt) {
+            if (evt.key === "Enter" || evt.key === " ") { evt.preventDefault(); evt.stopPropagation(); goBack(); }
+          });
+        }
+        placeBack();
+        // Perfetto redraws its top bar (and may drop foreign children) without a route change, so
+        // while a back target is active a redraw puts the button back.
+        if (!backObserver && window.MutationObserver && document.body) {
+          backObserver = new MutationObserver(function () {
+            try {
+              var bar = document.querySelector(".pf-topbar");
+              var host = bar || document.body;
+              if (backBtn.parentNode !== host || host.firstChild !== backBtn) { placeBack(); }
+            } catch (e) { /* ignore */ }
+          });
+          backObserver.observe(document.body, { childList: true, subtree: true });
+        }
+      } catch (e) { /* ignore */ }
+    };
+    window.addEventListener("hashchange", syncBack);
+    window.addEventListener("popstate", syncBack);
+    if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", syncBack); } else { syncBack(); }
+  } catch (e) { /* ignore: cosmetic, history back still works */ }
   // Let the embedder confirm the injection actually loaded (diagnostics).
   try { parent.postMessage({ vtuneLitePerfettoInjected: true }, "*"); } catch (e) { /* ignore */ }
   // Catch programmatic opens.
@@ -376,6 +527,15 @@ export function settingsSeedScript(saved: string | undefined): string {
 `;
 }
 
+/**
+ * Script that tells the injected script whether embedded mode is on (`window.vtuneLiteEmbedded`),
+ * from the live setting at the time the document is served. Empty when the embedder does not say,
+ * and the script then falls back to the URL.
+ */
+export function embeddedFlagScript(embedded: boolean | undefined): string {
+  return typeof embedded === "boolean" ? `\n<script>window.vtuneLiteEmbedded=${embedded ? "true" : "false"};</script>\n` : "";
+}
+
 /** `s` as a JS string literal safe to inline in HTML: `<` would otherwise end the script. */
 function jsStringLiteral(s: string): string {
   return JSON.stringify(s).replace(/</g, "\\u003c");
@@ -386,8 +546,8 @@ function jsStringLiteral(s: string): string {
  * seed for `savedSettings` (which must run before the interception script installs its relay,
  * or seeding would echo straight back out).
  */
-export function injectScript(html: string, savedSettings?: string): string {
-  const script = settingsSeedScript(savedSettings) + INJECTED_SCRIPT;
+export function injectScript(html: string, savedSettings?: string, embedded?: boolean): string {
+  const script = settingsSeedScript(savedSettings) + embeddedFlagScript(embedded) + INJECTED_SCRIPT;
   return html.includes("</body>") ? html.replace("</body>", `${script}</body>`) : html + script;
 }
 
