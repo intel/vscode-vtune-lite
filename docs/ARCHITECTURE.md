@@ -274,7 +274,7 @@ condensed from each file's own header comment, so the two stay in agreement.
 | `traceProcessor.ts` | | `traceProcessor` | Resolve the user's `trace_processor`: the configured path, or either default name on `$PATH`. Nothing is downloaded. Also reads its `--version`. |
 | `perfettoVersion.ts` | | `perfettoVersion` | Compare that binary's Perfetto release against the UI's own, and word the warning when it is too far behind. |
 | `mergeTraces.ts` | V | | Merge two or more traces into `vtune-lite-merged/`, then open the result. |
-| `mergeTraceCore.ts` | | `mergeTraceCore` | The merge itself: streamed Chrome-JSON event concatenation that copes with a truncated input, or a byte copy for protobuf. |
+| `mergeTraceCore.ts` | | `mergeTraceCore` | The merge itself: streamed Chrome-JSON event concatenation that copes with a truncated input (shifting `ts` by exact BigInt decimal arithmetic when the inputs' `trace_ts_base_ns` differ), or a byte copy for protobuf. |
 
 ### Analysis
 

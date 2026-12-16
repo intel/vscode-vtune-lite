@@ -23,6 +23,14 @@
  * leave half an event. The scanner copies whole events only, so a partial tail is dropped
  * rather than repaired in place (upstream's mergetrace.py appends `]}` to the input file
  * itself). The inputs are never written to.
+ *
+ * Timestamps. vtune-lite writes `ts` relative to a base recorded in a
+ * `trace_ts_base_ns` metadata event ({@link TS_BASE_EVENT}), rounded down to 30 days, so two
+ * processes that straddle a boundary carry different bases. When the inputs disagree (or some
+ * have no base at all), each input's `ts` is shifted onto the smallest base while it is copied
+ * and one base event is written; otherwise nothing is touched. The shift is done in BigInt on
+ * the number's decimal digits, never through a float: an epoch-scale `ts` in microseconds has
+ * no spare bits for a sub-microsecond fraction.
  */
 
 import * as fs from "fs";
@@ -35,6 +43,8 @@ export interface MergeFileReport {
   copied: number;
   /** JSON only: the file ended inside the events array, so its tail was incomplete. */
   truncated: boolean;
+  /** JSON only: this input's `ts` values were shifted onto the merge's shared base. */
+  realigned?: boolean;
   /** Set when nothing was taken from the file, and why. */
   skipped?: "empty" | "no-events-array";
 }
@@ -49,6 +59,58 @@ export interface MergeOptions {
 }
 
 const DEFAULT_CHUNK = 1 << 20;
+
+/** Name of the metadata event vtune-lite writes to say what its `ts` values are relative to. */
+export const TS_BASE_EVENT = "trace_ts_base_ns";
+
+/**
+ * The raw digits of the `base_ns` member of the top-level `args` object of a JSON event, found
+ * by walking the text with a depth counter so a same-named key nested elsewhere (in another
+ * member, or deeper inside `args`) is never read. Assumes `event` already parsed as JSON.
+ */
+function topLevelArgsBaseDigits(event: string): string | undefined {
+  let depth = 0;
+  let i = 0;
+  // Depth of the `args` object once entered, else 0.
+  let inArgs = 0;
+  while (i < event.length) {
+    const c = event[i];
+    if (c === "\"") {
+      let j = i + 1;
+      while (event[j] !== "\"") {
+        j += event[j] === "\\" ? 2 : 1;
+      }
+      const key = event.slice(i + 1, j);
+      i = j + 1;
+      const rest = /^\s*:\s*/.exec(event.slice(i, i + 64));
+      if (!rest) {
+        continue; // a string value, not a key
+      }
+      if (depth === 1 && key === "args") {
+        const open = /^\s*:\s*\{/.exec(event.slice(i, i + 64));
+        if (open) {
+          inArgs = 2;
+          i += open[0].length;
+          depth = 2;
+        }
+      } else if (inArgs && depth === inArgs && key === "base_ns") {
+        const num = /^\s*:\s*(\d+)(?![\d.eE])/.exec(event.slice(i, i + 64));
+        return num ? num[1] : undefined;
+      }
+      continue;
+    }
+    if (c === "{" || c === "[") {
+      depth++;
+    } else if (c === "}" || c === "]") {
+      if (inArgs && depth === inArgs) {
+        inArgs = 0;
+      }
+      depth--;
+    }
+    i++;
+  }
+  return undefined;
+}
 
 /**
  * Merge `inputs` into `outPath`, whose extension decides the format. The output directory
@@ -83,18 +145,92 @@ async function mergeProtobuf(inputs: string[], out: fs.promises.FileHandle, chun
   return { files };
 }
 
+/** The base a `trace_ts_base_ns` event carries, or undefined if `event` is not one. */
+export function parseBaseEvent(event: string): { base: bigint; pid: string } | undefined {
+  // Cheap substring test first: this runs on every event of a legacy input.
+  if (!event.includes(TS_BASE_EVENT)) {
+    return undefined;
+  }
+  // Structural check: the name and ph must be the event's own top-level keys, not text nested
+  // in the args of an ordinary event that merely mentions them.
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(event);
+  } catch {
+    return undefined;
+  }
+  const e = parsed as { ph?: unknown; name?: unknown; pid?: unknown; args?: { base_ns?: unknown } | null };
+  if (!e || e.ph !== "M" || e.name !== TS_BASE_EVENT || typeof e.args?.base_ns !== "number") {
+    return undefined;
+  }
+  // Raw digits, not the parsed number: base_ns is ~1.8e18, past 2^53, and a float would round it.
+  const base = topLevelArgsBaseDigits(event);
+  if (base === undefined) {
+    return undefined;
+  }
+  return { base: BigInt(base), pid: typeof e.pid === "number" ? String(e.pid) : "0" };
+}
+
+/** Per input, the base it declares, or null for a legacy input. Stops reading at the first base. */
+async function findBases(inputs: string[], chunkSize: number): Promise<Array<{ base: bigint; pid: string } | null>> {
+  const found: Array<{ base: bigint; pid: string } | null> = [];
+  for (const input of inputs) {
+    const scanner = new TraceEventScanner();
+    let hit: { base: bigint; pid: string } | null = null;
+    const stream = fs.createReadStream(input, { encoding: "utf8", highWaterMark: chunkSize });
+    for await (const chunk of stream) {
+      for (const event of scanner.push(chunk as string)) {
+        hit = parseBaseEvent(event) ?? null;
+        if (hit) {
+          break;
+        }
+      }
+      if (hit || scanner.done) {
+        break;
+      }
+    }
+    stream.destroy();
+    found.push(hit);
+  }
+  return found;
+}
+
 async function mergeJson(inputs: string[], out: fs.promises.FileHandle, chunkSize: number): Promise<MergeReport> {
   const files: MergeFileReport[] = [];
   const writer = new BufferedWriter(out, chunkSize);
   await writer.write("{\n\"traceEvents\": [\n");
+
+  // Realign only when needed, so the common merge stays a plain copy with no extra read.
+  // A legacy input (no base) holds absolute ts, i.e. base 0, which is what mergetrace.py assumes.
+  const found = await findBases(inputs, chunkSize);
+  const based = found.filter((f): f is { base: bigint; pid: string } => f !== null);
+  const needShift = based.length > 0 && (based.length < inputs.length || based.some((b) => b.base !== based[0].base));
   let total = 0;
-  for (const input of inputs) {
+  let minBase = 0n;
+  if (needShift) {
+    const lowest = based.reduce((a, b) => (b.base < a.base ? b : a));
+    minBase = lowest.base;
+    await writer.write(`{"ph": "M", "name": "${TS_BASE_EVENT}", "pid": ${lowest.pid}, "args": {"base_ns": ${minBase}}}`);
+    total = 1;
+  }
+
+  for (let i = 0; i < inputs.length; i++) {
+    const input = inputs[i];
+    const shiftNs = needShift ? (found[i]?.base ?? 0n) - minBase : 0n;
     const scanner = new TraceEventScanner();
     let copied = 0;
     let bytes = 0;
     for await (const chunk of fs.createReadStream(input, { encoding: "utf8", highWaterMark: chunkSize })) {
       bytes += (chunk as string).length;
-      for (const event of scanner.push(chunk as string)) {
+      for (let event of scanner.push(chunk as string)) {
+        if (needShift) {
+          if (parseBaseEvent(event)) {
+            continue; // replaced by the single event written above
+          }
+          if (shiftNs !== 0n) {
+            event = shiftEventTs(event, shiftNs);
+          }
+        }
         await writer.write(total + copied > 0 ? ",\n" + event : event);
         copied++;
       }
@@ -107,12 +243,80 @@ async function mergeJson(inputs: string[], out: fs.promises.FileHandle, chunkSiz
       path: input,
       copied,
       truncated: scanner.inArray && !scanner.done,
+      realigned: needShift && shiftNs !== 0n ? true : undefined,
       skipped: bytes === 0 ? "empty" : scanner.inArray || scanner.done ? undefined : "no-events-array"
     });
   }
   await writer.write("\n]\n}\n");
   await writer.flush();
   return { files };
+}
+
+const NUMBER_RE = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?/;
+
+/**
+ * Add `shiftNs` nanoseconds to the top-level numeric `ts` of one event's source text and
+ * return the new text; every other byte is kept. A `ts` nested in `args`, or one that is not a
+ * number, is left alone. The sum is exact: the literal is read as a scaled BigInt, so no digit
+ * passes through a float.
+ */
+export function shiftEventTs(event: string, shiftNs: bigint): string {
+  let depth = 0;
+  for (let i = 0; i < event.length; i++) {
+    const ch = event[i];
+    if (ch === "\"") {
+      let j = i + 1;
+      while (j < event.length && event[j] !== "\"") {
+        j += event[j] === "\\" ? 2 : 1;
+      }
+      if (depth === 1 && j - i === 3 && event[i + 1] === "t" && event[i + 2] === "s") {
+        let k = j + 1;
+        while (k < event.length && /\s/.test(event[k])) {
+          k++;
+        }
+        if (event[k] === ":") {
+          k++;
+          while (k < event.length && /\s/.test(event[k])) {
+            k++;
+          }
+          const m = NUMBER_RE.exec(event.slice(k, k + 64));
+          if (!m) {
+            return event;
+          }
+          return event.slice(0, k) + addNs(m, shiftNs) + event.slice(k + m[0].length);
+        }
+      }
+      i = j;
+    } else if (ch === "{" || ch === "[") {
+      depth++;
+    } else if (ch === "}" || ch === "]") {
+      depth--;
+    }
+  }
+  return event;
+}
+
+/** `ts` (a microsecond decimal, as regex groups) plus `ns` nanoseconds, as a decimal string. */
+function addNs(m: RegExpExecArray, ns: bigint): string {
+  const frac = m[3] ?? "";
+  let scale = frac.length - (m[4] ? parseInt(m[4], 10) : 0);
+  let value = BigInt(m[2] + frac);
+  if (scale < 0) {
+    value *= 10n ** BigInt(-scale);
+    scale = 0;
+  }
+  // 1 ns is 0.001 us. Widen the scale to 3 digits only if the shift has a sub-us part.
+  const want = ns % 1000n === 0n ? scale : Math.max(scale, 3);
+  value *= 10n ** BigInt(want - scale);
+  const shift = (ns * 10n ** BigInt(want)) / 1000n;
+  const sum = (m[1] ? -value : value) + shift;
+  const neg = sum < 0n;
+  let digits = (neg ? -sum : sum).toString();
+  if (want > 0) {
+    digits = digits.padStart(want + 1, "0");
+    digits = digits.slice(0, -want) + "." + digits.slice(-want);
+  }
+  return (neg ? "-" : "") + digits;
 }
 
 /** Coalesces small writes: one `write` per event would dominate a large merge. */
