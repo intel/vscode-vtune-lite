@@ -49,6 +49,8 @@ import { detach, settingQuery } from "./util";
 import { metricsPicks, multiCaptureRuns, tracePicks } from "./resultPicks";
 import { onDidStartRun } from "./terminalRun";
 import { onRendered, RenderedListener } from "./webviewAck";
+import { openChangelog, showWhatsNewOnStart, WhatsNewPanel } from "./whatsNewPanel";
+import { WHATS_NEW_SHOWN_KEY } from "./whatsNew";
 
 let output: vscode.LogOutputChannel | undefined;
 let perfetto: PerfettoPanel | undefined;
@@ -104,6 +106,17 @@ export interface ExtensionTestApi {
    * this module copy, not the test's (invariant 17), so this is the only way to hear them.
    */
   onWebviewRendered: (listener: RenderedListener) => () => void;
+  /**
+   * The What's New page's start-up check, which activation skips in the test host (an unasked
+   * tab would land in the middle of other tests), and the stored version it compares against.
+   * `onStart` runs the real check as a start outside the test host would, globalState and the
+   * setting included, and resolves to whether the page opened.
+   */
+  whatsNew: {
+    onStart: () => Promise<boolean>;
+    lastShown: () => unknown;
+    setLastShown: (version: string | undefined) => Thenable<void>;
+  };
 }
 
 /**
@@ -710,6 +723,12 @@ export function activate(context: vscode.ExtensionContext): ExtensionTestApi | u
         await showRuntimeStatusQuickPick();
       }),
       vscode.commands.registerCommand("vtuneLite.showLog", () => output?.show()),
+      vscode.commands.registerCommand("vtuneLite.showWhatsNew", () =>
+        output ? WhatsNewPanel.show(context, output) : undefined
+      ),
+      vscode.commands.registerCommand("vtuneLite.openChangelog", () =>
+        output ? openChangelog(context, output) : undefined
+      ),
       // Open a specific vtune-lite setting (used by the welcome-view "gear" links,
       // which pass the setting id as a string).
       vscode.commands.registerCommand("vtuneLite.openSetting", (arg?: unknown) => {
@@ -730,24 +749,42 @@ export function activate(context: vscode.ExtensionContext): ExtensionTestApi | u
     // Initial probe, plus a re-probe whenever the vtuneLite.* settings change.
     detach(refreshRuntime(), output);
 
-    // Open the walkthrough on the first start in this profile (see shouldOpenWalkthrough).
-    // Delayed: activation can come while the window is still starting, and VS Code's own startup
-    // Welcome page opens into the same editor, replacing the walkthrough if it opened first. The
-    // flag is written once the open has run, so an open that never happened is tried again.
-    if (
-      shouldOpenWalkthrough({
-        shownBefore: context.globalState.get<boolean>(WALKTHROUGH_SHOWN_KEY) === true,
-        openOnInstall:
-          vscode.workspace.getConfiguration("workbench.welcomePage").get<boolean>("walkthroughs.openOnInstall") !== false,
-        testHost: inTestHost
-      })
-    ) {
+    // The two first-start pages: What's New on the first start of a new version (see
+    // shouldShowWhatsNew), the walkthrough on the first start in this profile (see
+    // shouldOpenWalkthrough). Delayed: activation can come while the window is still starting, and
+    // VS Code's own startup Welcome page opens into the same editor, replacing a page that opened
+    // first. One timer running them in turn, not one each, because on equal timers which one ends
+    // up in front is a race. The walkthrough is awaited first, so after a first installation What's
+    // New opens over it and is the page in front, its "Get Started" link bringing the walkthrough
+    // forward. Each records itself only once its open has run, so an open that never happened is
+    // tried again on the next start.
+    const openWalkthrough = shouldOpenWalkthrough({
+      shownBefore: context.globalState.get<boolean>(WALKTHROUGH_SHOWN_KEY) === true,
+      openOnInstall:
+        vscode.workspace.getConfiguration("workbench.welcomePage").get<boolean>("walkthroughs.openOnInstall") !== false,
+      testHost: inTestHost
+    });
+    if (!inTestHost) {
       const timer = setTimeout(() => {
-        detach(Promise.resolve(
-          vscode.commands.executeCommand("workbench.action.openWalkthrough", `${context.extension.id}#${WALKTHROUGH_ID}`, false)
-        )
-          .then(() => context.globalState.update(WALKTHROUGH_SHOWN_KEY, true))
-          .catch((e) => output?.debug(`walkthrough not opened: ${e}`)), output);
+        detach((async () => {
+          if (openWalkthrough) {
+            try {
+              await vscode.commands.executeCommand(
+                "workbench.action.openWalkthrough", `${context.extension.id}#${WALKTHROUGH_ID}`, false
+              );
+              await context.globalState.update(WALKTHROUGH_SHOWN_KEY, true);
+            } catch (e) {
+              output?.debug(`walkthrough not opened: ${e}`);
+            }
+          }
+          if (output) {
+            try {
+              await showWhatsNewOnStart(context, output, inTestHost);
+            } catch (e) {
+              output.warn(`[whatsNew] not opened: ${e}`);
+            }
+          }
+        })(), output);
       }, WALKTHROUGH_OPEN_DELAY_MS);
       context.subscriptions.push({ dispose: () => clearTimeout(timer) });
     }
@@ -781,7 +818,17 @@ export function activate(context: vscode.ExtensionContext): ExtensionTestApi | u
     // Last, so a test that holds this holds a fully wired extension. Undefined everywhere but a
     // test host: see ExtensionTestApi.
     return context.extensionMode === vscode.ExtensionMode.Test
-      ? { activeRuns, running, onWalkthroughTick: walkthroughTicked.event, onWebviewRendered: onRendered }
+      ? {
+        activeRuns,
+        running,
+        onWalkthroughTick: walkthroughTicked.event,
+        onWebviewRendered: onRendered,
+        whatsNew: {
+          onStart: () => (output ? showWhatsNewOnStart(context, output, false) : Promise.resolve(false)),
+          lastShown: () => context.globalState.get<unknown>(WHATS_NEW_SHOWN_KEY),
+          setLastShown: (version) => context.globalState.update(WHATS_NEW_SHOWN_KEY, version)
+        }
+      }
       : undefined;
   } catch (err) {
     output?.error(`activation failed: ${String(err)}`);
@@ -825,6 +872,7 @@ export function deactivate(): void {
   StallReportPanel.disposeAll();
   PerfDrilldownPanel.disposeAll();
   AsmViewPanel.disposeAll();
+  WhatsNewPanel.disposeAll();
   // Everything above may still log while tearing down; the channel itself is disposed with
   // the rest of the subscriptions.
   output = undefined;

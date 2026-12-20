@@ -19,7 +19,7 @@ import * as vscode from "vscode";
 import { activateExtension, closeAllEditors, EXTENSION_ID, removeTempRoots, setExtensionSetting } from "./fixture";
 
 /** The settings the suite writes. Cleared on the way in and on the way out. */
-const OWNED_SETTINGS = ["path", "setupCommand"];
+const OWNED_SETTINGS = ["path", "setupCommand", "whatsNew.enabled"];
 
 async function clearOwnedSettings(): Promise<void> {
   for (const key of OWNED_SETTINGS) {

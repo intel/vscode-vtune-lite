@@ -89,7 +89,9 @@ exactly as it did before this feature and no row appears.
 
 Pre-1.0. The features above work on Linux and are validated on Intel GPUs. Windows is not
 yet verified on real hardware, and settings may still change before 1.0. See
-`CHANGELOG.md` for each release.
+`CHANGELOG.md` for each release. After an installation or an update, the first start opens a
+**What's New** page with that release's notes and a link to the Get Started tutorial;
+`VTune Lite: Show What's New` opens it again.
 
 ## Requirements
 
@@ -123,6 +125,7 @@ yet verified on real hardware, and settings may still change before 1.0. See
 | `vtuneLite.docker.path`                 | `vtune-lite`      | Path to vtune-lite inside the container.                                                                                                    |
 | `vtuneLite.docker.resultMount`          | _(empty)_         | `host:container` bind mount runs are written under.                                                                                       |
 | `vtuneLite.docker.setupCommand`         | _(empty)_         | Shell command run inside the container before vtune-lite.                                                                                   |
+| `vtuneLite.whatsNew.enabled`            | `true`            | Open the What's New page once after an installation or an update.                                                                          |
 
 ## When a run goes wrong
 
