@@ -18,6 +18,7 @@ import {
   BACK_TO_TIMELINE_SOURCE,
   embeddedFlagScript,
   INJECTED_SCRIPT,
+  IN_PAGE_ROUTE_SOURCE,
   injectScript,
   isUiDocumentPath,
   sanitizeHeaders,
@@ -696,4 +697,37 @@ test("INJECTED_SCRIPT puts the button in Perfetto's top bar and re-inserts it on
   // A flex item that takes layout space, with a floating fallback only when there is no top bar.
   assert.ok(INJECTED_SCRIPT.includes("flex:none"));
   assert.ok(INJECTED_SCRIPT.includes("[data-float]"));
+});
+
+const inPage = new Function(`${IN_PAGE_ROUTE_SOURCE}; return vtuneLiteIsInPageRoute;`)() as (
+  href: string,
+  loc: { origin: string; pathname: string; search: string },
+) => boolean;
+const proxyLoc = { origin: "http://127.0.0.1:46013", pathname: "/", search: "" };
+
+test("in-page route: Overview/Import Errors/Metadata/Statistics tabs stay inside the webview", () => {
+  for (const tab of ["overview", "import_errors", "metadata", "stats"]) {
+    assert.equal(inPage(`http://127.0.0.1:46013/#!/info/${tab}`, proxyLoc), true);
+  }
+  assert.equal(inPage("http://127.0.0.1:46013/#!/info/stats?local_cache_key=abc", proxyLoc), true);
+  assert.equal(
+    inPage("http://127.0.0.1:46013/?x=1#!/viewer", { ...proxyLoc, search: "?x=1" }),
+    true,
+  );
+});
+
+test("in-page route: other links are still relayed to the embedder", () => {
+  assert.equal(inPage("https://perfetto.dev/docs", proxyLoc), false);
+  assert.equal(inPage("http://127.0.0.1:46014/#!/info/overview", proxyLoc), false);
+  assert.equal(inPage("http://127.0.0.1:46013/other#!/info/overview", proxyLoc), false);
+  assert.equal(inPage("http://127.0.0.1:46013/?x=1#!/viewer", proxyLoc), false);
+  assert.equal(inPage("http://127.0.0.1:46013/", proxyLoc), false);
+  assert.equal(inPage("http://127.0.0.1:46013/#section", proxyLoc), false);
+});
+
+test("INJECTED_SCRIPT leaves in-page route links to Perfetto's router", () => {
+  assert.ok(INJECTED_SCRIPT.includes("vtuneLiteIsInPageRoute(a.href, location)"));
+  // A middle click, or a modified click, on such a link is swallowed, so the webview does not
+  // open it in a new tab or window.
+  assert.ok(INJECTED_SCRIPT.includes('evt.type === "auxclick" || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey'));
 });

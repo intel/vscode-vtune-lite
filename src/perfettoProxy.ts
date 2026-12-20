@@ -188,6 +188,21 @@ function vtuneLiteBackTarget(hash, loaded) {
 `;
 
 /**
+ * Source of vtuneLiteIsInPageRoute(href, loc): whether a link only changes Perfetto's own
+ * "#!/..." route within the page that is already loaded (same origin, path and query), such as
+ * the Overview / Import Errors / Metadata / Statistics tabs. Those must reach Perfetto's router
+ * untouched; relaying them would open the local proxy page in the external browser.
+ */
+export const IN_PAGE_ROUTE_SOURCE = `
+function vtuneLiteIsInPageRoute(href, loc) {
+  var m = /^([a-z][a-z0-9+.-]*:\\/\\/[^\\/?#]*)([^?#]*)(\\?[^#]*)?#!\\//i.exec(String(href));
+  if (!m) { return false; }
+  return m[1].toLowerCase() === String(loc.origin).toLowerCase() &&
+    m[2] === loc.pathname && (m[3] || "") === (loc.search || "");
+}
+`;
+
+/**
  * Script injected into Perfetto's root HTML. It is served from the proxy origin,
  * so it runs inside Perfetto and can observe navigations the embedder cannot. It
  * relays each intercepted URL to the parent (the webview document) which forwards
@@ -453,10 +468,20 @@ export const INJECTED_SCRIPT = `
   try { parent.postMessage({ vtuneLitePerfettoInjected: true }, "*"); } catch (e) { /* ignore */ }
   // Catch programmatic opens.
   window.open = function (url) { relay(url); return null; };
+  ${IN_PAGE_ROUTE_SOURCE}
   // Catch anchor navigations (capture phase, before Perfetto handles the click);
   // auxclick covers middle-click, and closest() covers clicks on nested nodes.
   function onClick(evt) {
     var a = evt.target && evt.target.closest ? evt.target.closest("a[href]") : null;
+    if (a && a.href && /^https?:/i.test(a.href) && vtuneLiteIsInPageRoute(a.href, location)) {
+      // Perfetto's own route (an info tab): a plain left click is Perfetto's router's to handle.
+      // A middle click, or a ctrl/cmd/shift/alt click (a click event with a modifier), has no
+      // in-page meaning, so stop the webview from opening it in a new tab or window.
+      if (evt.type === "auxclick" || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey) {
+        evt.preventDefault();
+      }
+      return;
+    }
     if (a && a.href && /^https?:/i.test(a.href)) {
       evt.preventDefault();
       evt.stopPropagation();

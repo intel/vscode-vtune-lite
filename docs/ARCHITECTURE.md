@@ -1185,7 +1185,9 @@ Points worth knowing before touching this:
   `metrics` slice arg as an `<a target="_blank">`, and following it is a cross-origin new-tab
   navigation that a webview cannot observe. The proxy serves the real Perfetto from a loopback
   origin and splices `INJECTED_SCRIPT` before `</body>`, which captures clicks and relays them
-  to the parent. It also neutralizes `/service_worker.js` (which would otherwise serve cached
+  to the parent, except links that only change Perfetto's own `#!/` route within the loaded page
+  (the tabs of its Overview page), which are left to Perfetto's router so they switch inside the
+  webview. It also neutralizes `/service_worker.js` (which would otherwise serve cached
   un-injected HTML) and strips the framing blockers. If the proxy cannot start, the panel falls
   back to `https://ui.perfetto.dev/#!/` and link interception is lost.
 - The injected script also seeds two `localStorage` keys before Perfetto's bundle boots, to
