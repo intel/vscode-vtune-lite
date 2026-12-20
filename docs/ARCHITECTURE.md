@@ -238,9 +238,10 @@ condensed from each file's own header comment, so the two stay in agreement.
 
 | File | | Test | Purpose |
 | --- | --- | --- | --- |
-| `launcherPanel.ts` | V | | The launcher webview: renders the flag schema as a form, seeds a replay. |
+| `launcherPanel.ts` | V | | The launcher webview: renders the flag schema as a form, seeds a replay or the last launch. |
 | `flagSchema.ts` | | | Loads `--print-options-schema` and decorates it (the `-g` lock, the stall group as its one static choice); also `loadMetricGroups`, the `--metric-list` capture behind the `-g` list. |
 | `launcherDefaults.ts` | | `launcherDefaults` | Which flags the launcher ticks for the user, and with which prerequisite: `--capture-assembly` with `-q` and `-k`, by setting. |
+| `launcherMemory.ts` | | `launcherMemory` | The last launch the form ran, as stored in `workspaceState` and read back as the next fresh form's seed, every value re-checked against the current schema. |
 | `retiredFlags.ts` | | `retiredFlags` | Flags the launcher hides even when a vtune-lite's schema still lists them (`--capture-source`, superseded by the kernel binaries' DWARF). |
 | `flagValidate.ts` | | `flagValidate` | The trust boundary at the form: holds the values a webview message carried against the schema, before anything is composed. |
 | `commandCompose.ts` | | `commandCompose` | Pure quoting, argv build in schema order, `--result-dir` injection, and the reverse parse used by replay. |
@@ -629,6 +630,17 @@ Details that matter when this path misbehaves:
   is the `OUTPUT_FLAGS` triple plus `--session`, because both are things a launch supplies for
   itself: `run_config.json` records the injected session name, and inheriting it would give the
   replay and a still-live original one shared control channel and one row.
+- **A fresh form starts from the last launch.** Run hands what `formInput` accepted to
+  `launcherMemory.storedFromLaunch`, which `LauncherPanel` keeps in `workspaceState` before the run
+  starts; a launcher opened without a replay seed is seeded from it in `sendSchema`, through the same
+  `seed` message a replay uses. Same rules as a replay: only flags that are set (a seed ticks what it
+  names, and the form posts unticked boxes as `false`), `INJECTED_FLAGS` dropped, and the
+  `tickedWith` edges counted as taken, so an unticked `--capture-assembly` stays unticked. The record
+  outlives versions of both the extension and vtune-lite, so `seedFromStored` puts every value back
+  through `validateFlagValues` against the schema now loaded and drops a refused flag alone, logging
+  it, rather than losing the rest. The setup field is stored only when it overrode the setting, so a
+  later change to the setting is not masked; a launch from the other Docker mode is not restored at
+  all, for the reason a mode change disposes an open form.
 - **The setup command reaches the run differently per platform.** On POSIX it is one terminal
   command, and the shell keeps its environment for the pre-flight and the run that follow. On
   Windows it is not run in the terminal at all: `setupEnv.ts` runs it once as the top-level process

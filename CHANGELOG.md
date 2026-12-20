@@ -8,6 +8,10 @@ were updated to the current names, so a setting, command or file they mention is
 ## [Unreleased]
 
 ### Added
+- The launcher remembers the last launch: opening it again fills in the application command,
+  the setup command (when it was changed from the setting) and the flags of the last run started
+  from it in this workspace. The result directory and session name are left out, so each run
+  still gets its own. "Reset all" clears the flags.
 - Metric reports split into `metrics_<N>.csv` and `kernelinfo_<N>.csv` (what the profiler now
   writes for `-q`, `-k` and `--stall-sampling`) open as before: the metrics chart and the EU-stall
   report take their kernel names from the kernel info file, and the tree no longer lists that

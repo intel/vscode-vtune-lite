@@ -23,6 +23,7 @@ import { detach, getNonce } from "./util";
 import { noteRendered } from "./webviewAck";
 import { captureAssemblyEnabled, sessionEnabled } from "./settings";
 import { tickedWithFlags } from "./launcherDefaults";
+import { LAST_LAUNCH_KEY, LauncherSeed, seedFromStored, storedFromLaunch } from "./launcherMemory";
 import { ActiveRunsRegistry } from "./activeRuns";
 import { sessionControlPossible } from "./sessionControlCore";
 
@@ -89,12 +90,7 @@ interface FormInput {
   setup: string | undefined;
 }
 
-/** Pre-filled form state used to seed the launcher (e.g. from a replay). */
-export interface LauncherSeed {
-  flags: FlagValues;
-  appCommand: string;
-  setupCommand: string;
-}
+export type { LauncherSeed };
 
 /** Singleton webview that builds a vtune-lite command from a schema-driven form. */
 export class LauncherPanel {
@@ -196,6 +192,8 @@ export class LauncherPanel {
             break;
           }
           const schema = this.schema;
+          // Remembered before the run, which may fail to start: what was typed is worth keeping either way.
+          this.rememberLaunch(input);
           // Dismiss the launcher like a dialog; the run then takes over focus
           // (terminal while executing, Results view when it finishes).
           this.panel?.dispose();
@@ -424,6 +422,8 @@ export class LauncherPanel {
       // Flags the form ticks along with their prerequisite (`--capture-assembly`), by setting.
       tickedWith: tickedWithFlags(this.schema, { captureAssembly: captureAssemblyEnabled() })
     });
+    // A fresh form (not a replay) starts from the last launch rather than empty.
+    this.seed ??= this.lastLaunch(this.schema);
     // Apply any pending seed once the form has the schema to render into.
     if (this.seed) {
       await this.sendSeed();
@@ -513,6 +513,22 @@ export class LauncherPanel {
       type: "tickedWith",
       tickedWith: tickedWithFlags(this.schema, { captureAssembly: captureAssemblyEnabled() })
     });
+  }
+
+  /** Keep `input` as the next fresh form's seed (`launcherMemory.ts`). */
+  private rememberLaunch(input: FormInput): void {
+    const stored = storedFromLaunch(input, activeSetupCommand(), inDocker());
+    detach(this.context.workspaceState.update(LAST_LAUNCH_KEY, stored), this.output);
+  }
+
+  /** The last launch as a seed for `schema`, or undefined when there is none to restore. */
+  private lastLaunch(schema: FlagSchema): LauncherSeed | undefined {
+    const raw = this.context.workspaceState.get<unknown>(LAST_LAUNCH_KEY);
+    const { seed, dropped } = seedFromStored(raw, schema, activeSetupCommand(), inDocker());
+    for (const problem of dropped) {
+      this.output.warn(`[launcher] not restoring ${problem.flag || "the flags"} from the last launch: ${problem.reason}`);
+    }
+    return seed;
   }
 
   /** Push the current seed (pre-filled flags + app command) into the form. */
