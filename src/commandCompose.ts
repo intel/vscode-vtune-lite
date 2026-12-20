@@ -186,15 +186,19 @@ export function composeArgs(flags: FlagValues, schema: FlagSchema, opts: Compose
     if (!isActive(value)) {
       continue;
     }
+    // A pinned flag is implied by the flag that pins it, so it is dropped rather than
+    // emitted. Enforced here as well as in the form, so a replay seeded from an older run
+    // cannot pair --stall-sampling with a group that disables stall collection, nor carry
+    // the redundant `--group EuStallSampling` such runs recorded. See `lockedValue` in
+    // flagSchema.ts.
+    const lock = flag.lockedValue;
+    if (lock && isActive(flags[lock.whenFlag])) {
+      continue;
+    }
     if (flag.type === "bool") {
       args.push(flag.name);
     } else {
-      // Locked values are enforced here as well as in the form, so a replay seeded
-      // from an older run cannot pair --stall-sampling with a group that disables
-      // stall collection. See `lockedValue` in flagSchema.ts.
-      const lock = flag.lockedValue;
-      const locked = lock && isActive(flags[lock.whenFlag]);
-      args.push(flag.name, locked ? lock.value : String(value));
+      args.push(flag.name, String(value));
     }
   }
   // Also honor any raw flags supplied that are not in the schema (forward-compat),

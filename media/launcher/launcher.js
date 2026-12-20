@@ -736,7 +736,8 @@
       var disabled = unavailable || blockedByReq || blockedByConflict;
       // A locked value (e.g. -g pinned to EuStallSampling while --stall-sampling is
       // on) forces the value and makes the field read-only. Unlike the disabled
-      // cases above, the flag stays active and is still emitted.
+      // cases above, the flag stays active, but the preview and composeArgs leave it
+      // off the command line, as the flag that pins it already implies it.
       var lock = c.flag.lockedValue;
       var locked = !!(lock && isActive(lock.whenFlag));
       // Only when it differs: this runs per keystroke and selectValue walks the option list, which
@@ -983,6 +984,10 @@
     var parts = ["vtune-lite"];
     schema.flags.forEach(function (f) {
       if (!(f.name in flags)) {
+        return;
+      }
+      // Pinned by another flag that implies it, so composeArgs leaves it out too.
+      if (f.lockedValue && f.lockedValue.whenFlag in flags) {
         return;
       }
       if (f.type === "bool") {

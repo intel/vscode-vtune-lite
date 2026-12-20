@@ -454,7 +454,8 @@ Details that matter when this path misbehaves:
   `vtune-lite --print-options-schema` through `paths.runProfilerCapture`, then decorates it:
   `fillDynamicChoices` gives `-g/--group` the one choice knowable without hardware
   (`EuStallSampling`), and `lockStallSamplingGroup` pins `-g` to it whenever `--stall-sampling`
-  is on, because everything downstream tests for exactly that group name. `composeArgs`
+  is on, because everything downstream tests for exactly that group name. A pinned `-g` is left
+  off the command line (vtune-lite picks that group itself when `-g` is empty), and `composeArgs`
   re-enforces the lock, so a seeded replay cannot slip past the form.
 - **The `-g` list itself comes from the GPU, in a second capture.** `loadMetricGroups()` runs
   `--metric-list` and `profilerLists.metricGroupChoices` turns it into `{name, domain?}` in the

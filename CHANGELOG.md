@@ -14,6 +14,9 @@ were updated to the current names, so a setting, command or file they mention is
   file as a metrics CSV. Reports written before the split still open.
 
 ### Fixed
+- The launcher no longer adds `--group EuStallSampling` when **--stall-sampling** is on: the
+  profiler selects that group itself, so the flag was redundant. The group field still shows it,
+  read-only, and a replayed run that recorded it composes without it.
 - Merging JSON traces from processes that straddle a 30-day boundary now aligns them. The
   profiler writes `ts` relative to a base rounded down to 30 days, so such runs carried different
   bases and landed a month apart in the merged trace; each input is now shifted onto the earliest

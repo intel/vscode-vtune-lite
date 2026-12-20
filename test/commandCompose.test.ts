@@ -42,8 +42,9 @@ const opts = { profilerPath: "vtune-lite", resultDir: "/tmp/r", platform: "linux
 
 // The real coupling: vtune-lite only defaults the metric group to EuStallSampling
 // when -g is EMPTY, and its whole stall path keys off group == "EuStallSampling".
-// So `--stall-sampling -g ComputeBasic` runs but collects no stalls — hence the
-// lock, enforced in composeArgs so a replay/seed cannot bypass the form.
+// So `--stall-sampling -g ComputeBasic` runs but collects no stalls, hence the
+// lock, enforced in composeArgs so a replay/seed cannot bypass the form. Since an
+// empty -g is what selects the stall group, the pinned flag is left off entirely.
 const lockSchema: FlagSchema = {
   schemaVersion: 1,
   vtuneLiteVersion: "test",
@@ -65,16 +66,16 @@ const lockSchema: FlagSchema = {
   ]
 };
 
-test("composeArgs pins a locked value while its owning flag is active", () => {
-  // A stale/wrong group is overridden rather than silently disabling stalls.
+test("composeArgs drops a locked flag while its owning flag is active", () => {
+  // A stale/wrong group is dropped rather than silently disabling stalls.
   assert.deepEqual(
     composeArgs({ "--stall-sampling": true, "--group": "ComputeBasic" }, lockSchema, opts),
-    ["--stall-sampling", "--group", "EuStallSampling", "--result-dir", "/tmp/r"]
+    ["--stall-sampling", "--result-dir", "/tmp/r"]
   );
-  // Already correct: unchanged.
+  // The pinned value itself, as an older run recorded it, is redundant and dropped too.
   assert.deepEqual(
     composeArgs({ "--stall-sampling": true, "--group": "EuStallSampling" }, lockSchema, opts),
-    ["--stall-sampling", "--group", "EuStallSampling", "--result-dir", "/tmp/r"]
+    ["--stall-sampling", "--result-dir", "/tmp/r"]
   );
 });
 
