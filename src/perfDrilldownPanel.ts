@@ -356,10 +356,6 @@ export class PerfDrilldownPanel {
       <div id="compare-list" class="suggest hidden" role="listbox" aria-label="Instances to compare with"></div>
     </div>
     <label class="control grow"><span>Counters</span><vscode-multi-select id="counters"></vscode-multi-select></label>
-    <span class="control-buttons">
-      <vscode-button id="all" secondary>All</vscode-button>
-      <vscode-button id="none" secondary>None</vscode-button>
-    </span>
     <span id="layout" class="control-buttons hidden" title="${escapeAttr("Draw both instances on one chart, the compare instance dashed, instead of side by side")}">
       <vscode-checkbox id="overlay" label="Overlay"></vscode-checkbox>
     </span>
