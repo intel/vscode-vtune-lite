@@ -7,6 +7,8 @@ were updated to the current names, so a setting, command or file they mention is
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-20
+
 ### Added
 - The launcher remembers the last launch: opening it again fills in the application command,
   the setup command (when it was changed from the setting) and the flags of the last run started
@@ -21,6 +23,12 @@ were updated to the current names, so a setting, command or file they mention is
   writes for `-q`, `-k` and `--stall-sampling`) open as before: the metrics chart and the EU-stall
   report take their kernel names from the kernel info file, and the tree no longer lists that
   file as a metrics CSV. Reports written before the split still open.
+
+### Changed
+- The metrics chart's instance pickers are search boxes (an id or part of a kernel name)
+  instead of lists. A chart opened from a trace link keeps its instance.
+- The metrics chart's All and None buttons are gone: the Counters list has an "All" checkbox
+  instead, which ticks or unticks every counter.
 
 ### Fixed
 - The launcher no longer adds `--group EuStallSampling` when **--stall-sampling** is on: the
@@ -39,14 +47,6 @@ were updated to the current names, so a setting, command or file they mention is
   still loaded.
 - The EU-stall tree and report show a kernel's time and calls again for a capture taken with
   the profiler's `--no-kernel-signature`, which prints shortened names in `device_timing.txt`.
-
-### Changed
-- The metrics chart's instance pickers are search boxes (an id or part of a kernel name)
-  instead of lists. A chart opened from a trace link keeps its instance.
-- The metrics chart's All and None buttons are gone: the Counters list has an "All" checkbox
-  instead, which ticks or unticks every counter.
-
-### Fixed
 - Kernel links in traces from newer profilers, which use `https://localhost:8000/...`, open the
   metrics chart or the EU-stall report in the editor again instead of the system browser.
   Traces with the older `http://` links still work.
