@@ -210,6 +210,16 @@
         "title": "%vtuneLite.command.openStallReport.title%",
         "category": "VTune Lite",
         "icon": "$(pulse)"
+      },
+      {
+        "command": "vtuneLite.showWhatsNew",
+        "title": "%vtuneLite.command.showWhatsNew.title%",
+        "category": "VTune Lite"
+      },
+      {
+        "command": "vtuneLite.openChangelog",
+        "title": "%vtuneLite.command.openChangelog.title%",
+        "category": "VTune Lite"
       }
     ],
     "keybindings": [
@@ -273,6 +283,10 @@
         },
         {
           "command": "vtuneLite.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "vtuneLite.openChangelog",
           "when": "false"
         },
         {
@@ -420,6 +434,12 @@
           "description": "%vtuneLite.config.docker.setupCommand%",
           "scope": "machine",
           "order": 12
+        },
+        "vtuneLite.whatsNew.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%vtuneLite.config.whatsNew.enabled%",
+          "order": 13
         }
       }
     },

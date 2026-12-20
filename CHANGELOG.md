@@ -12,6 +12,11 @@ were updated to the current names, so a setting, command or file they mention is
   the setup command (when it was changed from the setting) and the flags of the last run started
   from it in this workspace. The result directory and session name are left out, so each run
   still gets its own. "Reset all" clears the flags.
+- A What's New page opens once after the extension is installed or updated, the first time it
+  starts: the version's new features and fixes, taken from this change log, with links to the
+  Get Started tutorial and to the full change log. Restarting, or going back to an older
+  version, does not open it again. **VTune Lite: Show What's New** opens it on demand, and
+  `vtuneLite.whatsNew.enabled` turns the automatic opening off.
 - Metric reports split into `metrics_<N>.csv` and `kernelinfo_<N>.csv` (what the profiler now
   writes for `-q`, `-k` and `--stall-sampling`) open as before: the metrics chart and the EU-stall
   report take their kernel names from the kernel info file, and the tree no longer lists that

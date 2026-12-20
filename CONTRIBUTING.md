@@ -49,6 +49,10 @@ has been through the project's release and security process.
 
 - A tag `vX.Y.Z` is a production release. The version in `package.json` matches the tag, and
   [CHANGELOG.md](CHANGELOG.md) lists what changed in each one.
+- Cutting a release moves the `[Unreleased]` entries under a new `## [X.Y.Z] - YYYY-MM-DD`
+  heading. The extension's What's New page shows that section after an update, read from the
+  shipped change log, so the heading must match `package.json`'s version exactly; a unit test
+  fails when it does not.
 - The project does not cut pre-releases today. If one is ever needed, it is tagged the same
   way, then marked **pre-release** by hand on the GitHub release.
 

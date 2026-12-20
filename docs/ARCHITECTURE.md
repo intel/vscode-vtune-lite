@@ -111,6 +111,7 @@ media/
   running/              running.js + running.css          (webview: vtuneLite.running)
   stallReport/          stallReport.js + stallReport.css  (webview: vtuneLite.stallReport)
   welcome/              welcome.css                       (webview: vtuneLite.welcome)
+  whatsNew/             whatsNew.css                      (webview: vtuneLite.whatsNew)
   vendor/               GENERATED, gitignored: npm run vendor copies these from node_modules
   readme/               the README's screenshots, loaded from the repository: .vscodeignore keeps them out of the VSIX
   icon.png              marketplace icon (package.json "icon"), the official VTune logo as is
@@ -170,11 +171,17 @@ extension.
     that side); and a `vtuneLite.session.*` change **updates** the open launcher instead
     (`notifySessionSetting`), a stale `--session` in the preview not being worth a form the
     reader has half filled in,
-11. and last, in a test host only, the `ExtensionTestApi` return (section 5, invariant 27).
+11. the first-start timer, `WALKTHROUGH_OPEN_DELAY_MS` after activation and not in a test host.
+    It awaits the walkthrough, once per profile (section 12), then What's New, once per new version
+    (`whatsNewPanel.showWhatsNewOnStart`). One timer awaiting both, not two equal ones, because on
+    equal timers which page ends up in front is a race. After a first installation What's New is
+    the page in front and the walkthrough waits in the tab beside it, one click away through the
+    page's "Get Started" link,
+12. and last, in a test host only, the `ExtensionTestApi` return (section 5, invariant 27).
 
 The module-level singletons live here and nowhere else: `output`, `perfetto`, `launcher`.
 `deactivate()` releases them in a different order than they were created: `launcher`,
-`perfetto`, `StallReportPanel.disposeAll()`, `PerfDrilldownPanel.disposeAll()`, and clears `output`
+`perfetto`, then each panel class's `disposeAll()` (stall report, drilldown, assembly, What's New), and clears `output`
 **last**, so everything above it can still log while tearing down; the channel itself goes with
 the rest of the subscriptions.
 
@@ -232,6 +239,8 @@ condensed from each file's own header comment, so the two stay in agreement.
 | `renameCommand.ts` | V | | The UI half of "Rename Run" (command id `vtuneLite.renameExperiment`); storage lives in `experimentNames.ts`. |
 | `settings.ts` | V | | Typed accessors for the `vtuneLite.*` configuration section. |
 | `util.ts` | | `util` | CSP nonce, attribute escaping, Perfetto URL-fragment helpers, the settings dump. |
+| `whatsNewPanel.ts` | V | | The What's New tab: the shipped `CHANGELOG.md` read and rendered, the `vtuneLite.showWhatsNew` command's body, and the start-up check that opens it once per new version and records the version in globalState. |
+| `whatsNew.ts` | | `whatsNew` | What the What's New tab decides and draws: version order, whether a start is a new version's first, the version's `CHANGELOG.md` section, and that markdown as escaped HTML. |
 | `webviewAck.ts` | | `webviewAck` | The `rendered` acknowledgement five webview scripts post after handling a host message; the integration suite waits on it to prove delivery past the origin check. |
 
 ### Launch
@@ -341,7 +350,7 @@ extension host.
 ```mermaid
 flowchart TB
   subgraph W["These import vscode: no UNIT test is possible (see test/integration/)"]
-    W1["extension<br/>resultsTree<br/>welcomeView<br/>statusBar<br/>runtimeState<br/>renameCommand<br/>settings"]
+    W1["extension<br/>resultsTree<br/>welcomeView<br/>whatsNewPanel<br/>statusBar<br/>runtimeState<br/>renameCommand<br/>settings"]
     W2["launcherPanel<br/>terminalRun<br/>execContext<br/>infoPanel<br/>activeRuns<br/>runningView"]
     PATHS["paths"]
     W3["perfettoPanel<br/>mergeTraces"]
@@ -351,7 +360,7 @@ flowchart TB
     FS["flagSchema"]
   end
   subgraph P["These import no vscode: every unit test file targets one of them"]
-    P1["runDiscovery<br/>traceFormat<br/>mergeTraceCore<br/>experimentNames<br/>runtimeStateCore<br/>recentResults<br/>util"]
+    P1["runDiscovery<br/>traceFormat<br/>mergeTraceCore<br/>experimentNames<br/>runtimeStateCore<br/>recentResults<br/>whatsNew<br/>util"]
     P2["commandCompose<br/>execContextCore<br/>sessionControlCore<br/>setupEnv<br/>profilerLists"]
     P3["perfettoProxy<br/>perfettoLinkGuard<br/>traceServer<br/>traceProcessor"]
     P4["stallCsv<br/>kernelAsm<br/>genAsm<br/>asmResolve<br/>asmListing<br/>deviceTiming<br/>kernelSignature<br/>metricsCsv<br/>perfMetricsCsv<br/>kernelInfoCsv<br/>csvLine<br/>perfDrilldown"]
@@ -392,10 +401,12 @@ Corollaries, all of them enforced only by convention:
   `statusBar.showRuntimeStatusQuickPick`). The handlers in `extension.ts` are thin adapters
   that unwrap a `ResultNode` and pass `output` in.
 - **`activate` returns something only in a test host.** `ExtensionTestApi` (`{ activeRuns,
-  running }`) is handed back when `context.extensionMode === ExtensionMode.Test` and `undefined`
-  everywhere else, which is what lets an integration test put a row in the live `Running` view;
-  invariant 27 has the rules. It is the one hole in "the live objects are unreachable", so keep it
-  to those two: anything added here becomes state a test can corrupt for every later file.
+  running, onWalkthroughTick, onWebviewRendered, whatsNew }`) is handed back when
+  `context.extensionMode === ExtensionMode.Test` and `undefined` everywhere else, which is what
+  lets an integration test put a row in the live `Running` view (invariant 27) and run the What's
+  New start-up check that activation skips there (invariant 29). It is the one hole in "the live
+  objects are unreachable", so keep it small: anything added here becomes state a test can
+  corrupt for every later file.
 - **`output: vscode.LogOutputChannel` is always a parameter**, never a module global.
   `extension.ts` creates the one channel; VS Code stamps, levels and persists it. `debug` is
   what a support request needs and a normal session does not (resolved paths, composed
@@ -1742,7 +1753,7 @@ What went with the server, and why it was never coming back:
 ## 11. The webview surfaces
 
 All but one are editor tabs (`WebviewPanel`); the exception is a view in the side bar
-(`WebviewViewProvider`). All are created with `enableScripts: true`. The "Own script" column is
+(`WebviewViewProvider`). All but What's New are created with `enableScripts: true`. The "Own script" column is
 about whether the surface loads a script **of ours** from `media/`, which is what decides
 whether it needs a nonce and `localResourceRoots`.
 
@@ -1756,6 +1767,7 @@ whether it needs a nonce and `localResourceRoots`.
 | `vtuneLite.asmView` | `asmViewPanel.ts` | `media/asmView/*` | yes | One per (run, `.asm`); a posted listing drawn by a script, the pane asking for source files and the links posting back; `retainContextWhenHidden`. |
 | `vtuneLite.info` | `infoPanel.ts` | `media/info/*` | yes | One per flag name (`--device-list`, `--metric-list`), refreshed in place. The host parses and posts a model; the script draws it, filters it, and posts each selection change back as it happens. Chips carry the selection, checkboxes make it, and the domain rule greys what cannot join it. |
 | `vtuneLite.perfDrilldown` | `perfDrilldownPanel.ts` | `media/perfDrilldown/*`, `media/vendor/*` | yes | One per (run, CSV, instance); a posted model drawn by a script, the pickers posting back; `retainContextWhenHidden`. |
+| `vtuneLite.whatsNew` | `whatsNewPanel.ts` | `media/whatsNew/whatsNew.css` | no | One at a time. The only surface created with `enableScripts: false`: a static render of the running version's `CHANGELOG.md` section (`whatsNew.ts` escapes every character of it), and `command:` links from an `enableCommandUris` allowlist. |
 
 The shared pattern, copy it when adding another:
 
@@ -1803,7 +1815,8 @@ extension executes them, so an opened repository must not be able to choose them
 `vtuneLite.defaultResultDir` is `machine` too.
 
 What stays plain `window`, and therefore synced, is the settings that are preferences rather
-than facts about the machine: `vtuneLite.perfetto.embedded` and `vtuneLite.log.captureConsole`.
+than facts about the machine: `vtuneLite.perfetto.embedded`, `vtuneLite.log.captureConsole` and
+`vtuneLite.whatsNew.enabled`.
 
 The case this exists for: one VS Code client on Windows driving both a local capture and a
 Remote-SSH Linux box. Both windows read the *same* user settings file, so before this a single
@@ -1818,6 +1831,7 @@ Remote-SSH Linux box. Both windows read the *same* user settings file, so before
 | `vtuneLite.log.captureConsole` | `settings.captureConsole`, read by `terminalRun` |
 | `vtuneLite.captureAssembly.enabled` | `settings.captureAssemblyEnabled`, through `launcherDefaults.tickedWithFlags` (section 6) |
 | `vtuneLite.session.enabled` | `settings.sessionEnabled`, through `sessionControlCore.sessionControlSupported` (section 6) |
+| `vtuneLite.whatsNew.enabled` | `settings.whatsNewEnabled`, through `whatsNew.shouldShowWhatsNew` at start-up only |
 | `vtuneLite.docker.*` | `settings.docker*`, read by `execContext.ts`, plus `docker.container` and `docker.path` in `paths.ts` (`profilerCommand`, and the not-found message) |
 
 The log's banner prints all of them without naming any: `settings.describeSettings` enumerates
@@ -1833,7 +1847,8 @@ hidden from the palette with `"when": "false"`: `vtuneLite.openSourceRef` and
 `vtuneLite.chooseSourceFolder` (from a report link), `vtuneLite.stallAnalysis` (from a tree node
 or a Perfetto link), `vtuneLite.openAsm` (from a kernel node's inline icon or a report link), and
 `vtuneLite.openRecentResult` / `vtuneLite.forgetRecentResult` (the two halves of a welcome-page
-recent entry). `vtuneLite.openSetting` exists so a welcome-page link can pass a setting id as a
+recent entry). `vtuneLite.openChangelog` is hidden the same way although it takes no argument: it
+is the What's New page's "Full change log" link, and the page is where it belongs. `vtuneLite.openSetting` exists so a welcome-page link can pass a setting id as a
 JSON-encoded argument. A live run's pause / resume / stop are **not** commands: its view holds
 the registry and calls `activeRuns.ts` directly, the way the launcher calls `runProfiler`.
 
@@ -2282,3 +2297,16 @@ Non-obvious facts that code has already been broken by. Each is commented at the
     instance's rows, held while it is charted: about 640 MB per million samples. The stall CSV
     readers (`stallAnalysis.ts`, `resultsTree.ts`) still read whole, which holds for the stall
     captures seen so far; they are next if one grows that large.
+
+29. **What's New never opens itself in a test host, and its stored version is written once per
+    start.** The start-up check (`whatsNew.shouldShowWhatsNew`) returns false in
+    `ExtensionMode.Test`, or every integration run would open an unasked tab in the middle of
+    whichever file was running. `test/integration/whatsNew.test.ts` runs the real check through
+    `ExtensionTestApi.whatsNew` instead, standing in for each kind of start by storing a version
+    first. It has to let each globalState write **settle** before the next start: the extension
+    host keeps its own copy of the value and the main process echoes every flushed write back
+    into it, so a write made a few milliseconds after another was read back, for a moment, as the
+    earlier value, and a restart was taken for a first installation about half the time. A real
+    start writes once and never meets this. The version is written only after the page opened,
+    so an open that failed is tried on the next start, and nothing is written on a downgrade, so
+    the newer version's page is not shown again on the way back up.

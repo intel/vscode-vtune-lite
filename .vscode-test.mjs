@@ -44,6 +44,8 @@ export default defineConfig({
     "out-test/test/integration/stallReport.test.js",
     "out-test/test/integration/asmView.test.js",
     "out-test/test/integration/perfetto.test.js",
+    // Opens and closes its own tabs, and puts back the What's New version and setting it changes.
+    "out-test/test/integration/whatsNew.test.js",
     // Opens each webview view in the live extension and waits for the script's own acknowledgement
     // of a host message, so a wrong origin guard fails here. Writes vtuneLite.path (a stub, for the
     // listing and the running row) and clears it again; the launcher's own case is in launcher.test.js.

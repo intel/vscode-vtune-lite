@@ -76,6 +76,14 @@ export function captureAssemblyEnabled(): boolean {
 }
 
 /**
+ * Whether the What's New page opens on its own after an installation or an upgrade
+ * (`whatsNewPanel.showWhatsNewOnStart`). The command opens it either way.
+ */
+export function whatsNewEnabled(): boolean {
+  return getConfig().get<boolean>("whatsNew.enabled", true);
+}
+
+/**
  * Every `vtuneLite.*` setting and its value, one per line, for the log's session banner: a
  * stale absolute `path`, Docker mode left on. Effective values,
  * defaults included, since that is what the extension acted on.
