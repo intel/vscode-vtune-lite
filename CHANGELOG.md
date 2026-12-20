@@ -31,6 +31,9 @@ were updated to the current names, so a setting, command or file they mention is
   bases and landed a month apart in the merged trace; each input is now shifted onto the earliest
   base (an input with no base is treated as base 0, as the profiler's own `mergetrace.py` does).
   Inputs that already agree are still copied unchanged.
+- Perfetto tab, embedded mode: the tabs on Perfetto's Overview page (Overview, Import Errors,
+  Metadata, Statistics) switch inside the Perfetto tab again instead of opening the local Perfetto
+  proxy page in the web browser.
 - Perfetto tab, embedded mode: after opening a page such as Import Errors from the Trace Doctor
   card, a "Back to timeline" button in Perfetto's top bar returns to the timeline with the trace
   still loaded.
