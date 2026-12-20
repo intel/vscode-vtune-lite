@@ -107,8 +107,8 @@ suite("launcher", () => {
     // `replayRun` reads `node.run` with no instanceof check, so a real RunModel from the
     // pure discovery module is a valid argument (see fixture.ts on the two module copies).
     const run = scanRun(dir);
-    // Long form, as vtune-lite records the argv it was given, including the `--group` the
-    // stall lock supplies and the `--result-dir` the launcher injects.
+    // Long form, as vtune-lite records the argv it was given, including the `--group` an older
+    // launcher added beside `--stall-sampling` and the `--result-dir` the launcher injects.
     assert.deepEqual(run.profilerArgs, [
       "--host-timing",
       "--device-timing",
@@ -266,7 +266,9 @@ suite("launcher", () => {
     // together with the resolved `vtuneLite.path` and an invented result dir.
     const schema = await loadSchema();
     const command = runnableCommand(
-      { "--device-timing": true, "--stall-sampling": true },
+      // A group in the input, so the check below sees the pinned `-g` dropped rather than
+      // never set: without one, `composeArgs` emitted no `--group` before the change either.
+      { "--device-timing": true, "--stall-sampling": true, "--group": "ComputeBasic" },
       "/opt/test/ze_gemm 1024",
       schema,
       undefined
@@ -278,6 +280,8 @@ suite("launcher", () => {
     assert.ok(command.endsWith("/opt/test/ze_gemm 1024"), command);
     // The app command is appended verbatim, so the flags all precede it.
     assert.ok(command.indexOf("--stall-sampling") < command.indexOf("/opt/test/ze_gemm"), command);
+    // `--stall-sampling` selects the stall group itself, so the pinned `-g` is not emitted.
+    assert.ok(!command.includes("--group"), command);
   });
 
   test("a setup command's environment is captured, and does not stop the schema loading", async () => {

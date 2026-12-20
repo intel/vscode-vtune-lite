@@ -44,7 +44,8 @@ export interface FlagOption {
   /**
    * Set by the extension: while `whenFlag` is active this flag is pinned to
    * `value` and shown read-only, because any other value would silently change
-   * what vtune-lite collects. See {@link lockStallSamplingGroup}.
+   * what vtune-lite collects. `whenFlag` already implies `value`, so the flag is
+   * left off the command line while pinned. See {@link lockStallSamplingGroup}.
    */
   lockedValue?: { whenFlag: string; value: string; reason: string };
 }
@@ -199,8 +200,12 @@ export const EU_STALL_GROUP = "EuStallSampling";
  * (`ze_metrics.h`, `tracer.cc`) to decide whether to collect stalls at all.
  *
  * So `--stall-sampling -g ComputeBasic` is accepted, runs, and yields a perf CSV
- * with no stall data — and `ComputeBasic` is the schema's own default for `-g`.
+ * with no stall data, and `ComputeBasic` is the schema's own default for `-g`.
  * The locking flag is taken from `-g`'s `requires` list rather than hard-coded.
+ *
+ * Pinned, `-g` is not emitted at all (`composeArgs`, the form's preview): an empty
+ * group is exactly what makes `--stall-sampling` select `EuStallSampling`, so
+ * `--group EuStallSampling` beside it would only be noise on the command line.
  */
 function lockStallSamplingGroup(schema: FlagSchema): void {
   const groupFlag = schema.flags.find((f) => f.choicesFrom === "metric-groups");
@@ -211,6 +216,6 @@ function lockStallSamplingGroup(schema: FlagSchema): void {
   groupFlag.lockedValue = {
     whenFlag: stallFlag,
     value: EU_STALL_GROUP,
-    reason: `Fixed to ${EU_STALL_GROUP} while ${stallFlag} is on — any other group turns stall collection off.`
+    reason: `Implied by ${stallFlag}, which selects ${EU_STALL_GROUP} itself; any other group turns stall collection off.`
   };
 }
