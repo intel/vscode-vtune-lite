@@ -49,6 +49,12 @@ has been through the project's release and security process.
 
 - A tag `vX.Y.Z` is a production release. The version in `package.json` matches the tag, and
   [CHANGELOG.md](CHANGELOG.md) lists what changed in each one.
+- Every release has a branch, `release/X.Y.Z`. The tag `vX.Y.Z` is that branch's tip, and the
+  tag `release-X.Y.Z-base` is on the commit of the default branch it was cut from. The
+  Marketplace page of a version reads its screenshots and documents from its release branch,
+  so the page keeps showing the files of its own version.
+- A release branch is never changed once it is published: a fix is a new version with a
+  branch of its own.
 - Cutting a release moves the `[Unreleased]` entries under a new `## [X.Y.Z] - YYYY-MM-DD`
   heading. The extension's What's New page shows that section after an update, read from the
   shipped change log, so the heading must match `package.json`'s version exactly; a unit test

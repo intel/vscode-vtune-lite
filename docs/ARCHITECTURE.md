@@ -2038,9 +2038,11 @@ The first three plus `test:unit` are the gate every commit runs (see `CONTRIBUTI
   runner queues behind other repos. It asserts an LF checkout first, because `linebreak-style` fails every file otherwise
   and the lint output does not explain why (invariant 23). Not the integration suite: that wants
   a desktop session and Windows has no `xvfb-run`.
-  `release.yml` runs on `v*.*.*` tags only, gates on the tag matching `package.json`'s version,
-  and attaches the VSIX to a GitHub release. Pushing a branch never releases. There is no
-  marketplace publish step in CI.
+  `release.yml` runs on `v*.*.*` tags only, gates on the tag matching `package.json`'s version
+  and being the tip of its release branch `release/X.Y.Z`, packages with the README's links
+  pointing at that branch, and attaches the VSIX to a GitHub release. Pushing a branch never
+  releases, nor does the `release-X.Y.Z-base` tag that shows where the branch left the default
+  branch. There is no marketplace publish step in CI.
 - **Fuzzing** is a separate harness under `fuzz/`, built with Jazzer.js. It stays out
   of the local dev flow: not in `npm install`, `compile`, `lint`, `test:unit`, or the packaged
   VSIX (a third tsconfig, `tsconfig.fuzz.json`, builds it to `out-fuzz/`, and `@jazzer.js/core`
