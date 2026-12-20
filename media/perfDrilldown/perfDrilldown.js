@@ -49,6 +49,9 @@
   let asm = { primary: false, compare: false };
   /** Counter names ticked; null until the first model, which selects everything. */
   let selected = null;
+  /** The value of the Counters list's "All" row; a control character, so no counter is named it. */
+  const ALL_COUNTERS = "\u0001all";
+  let countersPending = false;
   const hidden = new Set();
   /** Charts folded away (by position and title), kept across models like the ticks. */
   const collapsed = new Set();
@@ -509,9 +512,41 @@
     }
     fillSelect(
       countersEl,
-      m.counters.map((c) => ({ value: c.name, label: c.name })),
-      m.counters.map((c) => c.name).filter((n) => selected.has(n))
+      [{ value: ALL_COUNTERS, label: "All" }].concat(m.counters.map((c) => ({ value: c.name, label: c.name }))),
+      counterTicks()
     );
+    draw();
+  }
+
+  /** The list's ticks for `selected`: the counters, plus "All" when none is left out. */
+  function counterTicks() {
+    const names = model.counters.map((c) => c.name);
+    const ticked = names.filter((n) => selected.has(n));
+    return ticked.length === names.length ? [ALL_COUNTERS].concat(ticked) : ticked;
+  }
+
+  /**
+   * Reads the list after a change. Ticking "All" ticks every counter, unticking it unticks them
+   * all, and touching a counter leaves "All" ticked only if nothing is left out.
+   */
+  function onCountersChange() {
+    countersPending = false;
+    if (!model) {
+      return;
+    }
+    const names = model.counters.map((c) => c.name);
+    const ticks = new Set(countersEl.value || []);
+    const wasAll = names.every((n) => selected.has(n));
+    const isAll = ticks.has(ALL_COUNTERS);
+    const counters = names.filter((n) => ticks.has(n));
+    if (isAll && !wasAll) {
+      selected = new Set(names);
+    } else if (!isAll && wasAll && counters.length === names.length) {
+      selected = new Set();
+    } else {
+      selected = new Set(counters);
+    }
+    countersEl.value = counterTicks();
     draw();
   }
 
@@ -547,21 +582,25 @@
     });
   }
 
-  countersEl.addEventListener("change", () => {
-    selected = new Set(countersEl.value || []);
-    draw();
-  });
-  $("all").addEventListener("click", () => {
-    if (model) {
-      selected = new Set(model.counters.map((c) => c.name));
-      countersEl.value = model.counters.map((c) => c.name);
-      draw();
+  // The face reads "N Selected" counting ticked rows, "All" among them; it should count counters.
+  // `_renderLabel` is the vendored component's own (vscode-elements 2.5.1), its count the
+  // template's single value.
+  const renderCountersLabel = countersEl._renderLabel;
+  countersEl._renderLabel = function () {
+    const label = renderCountersLabel.call(this);
+    if (label && Array.isArray(label.values) && label.values.length === 1 && (this.value || []).includes(ALL_COUNTERS)) {
+      label.values[0] -= 1;
     }
-  });
-  $("none").addEventListener("click", () => {
-    selected = new Set();
-    countersEl.value = [];
-    draw();
+    return label;
+  };
+
+  // The component's own select-all control fires one change per option while it is still
+  // ticking them, so the list is read once, after it has settled.
+  countersEl.addEventListener("change", () => {
+    if (!countersPending) {
+      countersPending = true;
+      setTimeout(onCountersChange, 0);
+    }
   });
   overlayEl.addEventListener("change", () => {
     overlay = Boolean(overlayEl.checked);

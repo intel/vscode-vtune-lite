@@ -35,6 +35,8 @@ were updated to the current names, so a setting, command or file they mention is
 ### Changed
 - The metrics chart's instance pickers are search boxes (an id or part of a kernel name)
   instead of lists. A chart opened from a trace link keeps its instance.
+- The metrics chart's All and None buttons are gone: the Counters list has an "All" checkbox
+  instead, which ticks or unticks every counter.
 
 ### Fixed
 - Kernel links in traces from newer profilers, which use `https://localhost:8000/...`, open the
