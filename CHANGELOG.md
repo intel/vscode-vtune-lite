@@ -7,6 +7,10 @@ were updated to the current names, so a setting, command or file they mention is
 
 ## [Unreleased]
 
+### Added
+- The Marketplace page shows version, install count and license badges, and its Q & A link
+  opens GitHub Discussions.
+
 ## [0.8.3] - 2026-12-20
 
 ### Added

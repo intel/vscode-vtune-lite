@@ -10,6 +10,24 @@
     "color": "#00285a",
     "theme": "dark"
   },
+  "badges": [
+    {
+      "url": "https://vsmarketplacebadges.dev/version/intel-corporation.vtune-lite.svg",
+      "href": "https://marketplace.visualstudio.com/items?itemName=intel-corporation.vtune-lite",
+      "description": "Visual Studio Marketplace version"
+    },
+    {
+      "url": "https://vsmarketplacebadges.dev/installs-short/intel-corporation.vtune-lite.svg",
+      "href": "https://marketplace.visualstudio.com/items?itemName=intel-corporation.vtune-lite",
+      "description": "Visual Studio Marketplace installs"
+    },
+    {
+      "url": "https://img.shields.io/badge/license-MIT-blue.svg",
+      "href": "https://github.com/intel/vscode-vtune-lite/blob/main/LICENSE",
+      "description": "MIT license"
+    }
+  ],
+  "qna": "https://github.com/intel/vscode-vtune-lite/discussions",
   "engines": {
     "vscode": "^1.93.0"
   },
