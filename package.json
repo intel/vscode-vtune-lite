@@ -15,16 +15,38 @@
   },
   "categories": [
     "Visualization",
-    "Other"
+    "Debuggers",
+    "Machine Learning",
+    "Data Science"
   ],
   "keywords": [
     "vtune-lite",
     "vtune",
-    "vtune-lite",
+    "intel",
+    "profiler",
     "profiling",
+    "performance",
+    "optimization",
     "gpu",
+    "gpu-profiling",
+    "intel-gpu",
+    "xe",
+    "arc",
+    "oneapi",
+    "sycl",
+    "level-zero",
+    "opencl",
+    "mpi",
+    "kernel",
     "trace",
-    "intel"
+    "timeline",
+    "chrome-trace",
+    "perfetto",
+    "metrics",
+    "hardware-counters",
+    "eu-stall",
+    "assembly",
+    "docker"
   ],
   "repository": {
     "type": "git",
